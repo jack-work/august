@@ -1,0 +1,332 @@
+package august
+
+import (
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+)
+
+type Actor struct {
+	Role   string
+	Figaro string
+	Person string
+}
+
+func (a Actor) object() object {
+	out := object{}
+	for key, value := range map[string]string{"role": a.Role, "figaro": a.Figaro, "person": a.Person} {
+		if value != "" {
+			out[key] = value
+		}
+	}
+	return out
+}
+
+type step struct {
+	*checker
+	old          World
+	actor        object
+	now          time.Time
+	before       object
+	after        object
+	ref          string
+	parentHolder object
+}
+
+func (s *Spec) CheckChange(before, after World, actor Actor, now time.Time) Report {
+	c := s.examine(after)
+	for _, form := range sorted(before) {
+		if after[form] == nil {
+			c.add("erased", form, "the form is gone")
+		}
+	}
+	for _, form := range sorted(after) {
+		if !reflect.DeepEqual(before[form], after[form]) {
+			c.changed(before, form, actor, now)
+		}
+	}
+	return c.report
+}
+
+func (c *checker) changed(old World, form string, actor Actor, now time.Time) {
+	was, is := asObject(old[form][c.spec.FormKey]), asObject(c.world[form][c.spec.FormKey])
+	blob := old[form][c.spec.BlobKey]
+	switch {
+	case blob != nil:
+		if !reflect.DeepEqual(blob, c.world[form][c.spec.BlobKey]) {
+			c.add("fixed_field", form, "a blob is written once")
+		}
+	case was != nil && is == nil:
+		c.add("erased", form, "the issue is gone")
+	case is != nil:
+		st := &step{checker: c, old: old, actor: actor.object(), now: now, before: was, after: is, ref: form + "#" + text(is["id"])}
+		if parent := c.find(text(is["parent"])); parent != nil {
+			st.parentHolder = holder(parent.body, now)
+		}
+		st.run()
+	}
+}
+
+func (st *step) run() {
+	if st.before == nil {
+		st.birth()
+		return
+	}
+	st.move()
+	for _, f := range st.spec.Shapes["issue"] {
+		if reflect.DeepEqual(st.before[f.Name], st.after[f.Name]) || st.spec.written(f.Name) {
+			continue
+		}
+		state := standing(st.before, st.now)
+		switch {
+		case f.Change == nil:
+			st.add("fixed_field", st.ref, "%s never changes", f.Name)
+		case !slices.Contains(f.Change.In, state):
+			st.add("fixed_field", st.ref, "%s does not change while %s", f.Name, state)
+		case !st.isAny(f.Change.By):
+			st.add("wrong_party", st.ref, "%s is changed by %s", f.Name, strings.Join(f.Change.By, ", "))
+		}
+	}
+	st.comments()
+	st.children()
+}
+
+func (st *step) birth() {
+	if item := st.movedFrom(); item != nil {
+		moved := maps.Clone(st.after)
+		delete(moved, "spec")
+		delete(moved, "parent")
+		if !reflect.DeepEqual(item, moved) {
+			st.add("no_such_step", st.ref, "an item was changed while it was moved out")
+		}
+		return
+	}
+	if st.after["state"] != "new" {
+		st.add("no_such_step", st.ref, "an issue is born new")
+	}
+	st.named("asked", asObject(st.after["asked"])["by"])
+	for _, key := range sorted(asObject(st.after["comments"])) {
+		st.named("comment "+key, asObject(asObject(st.after["comments"])[key])["by"])
+	}
+	st.before = object{}
+	st.children()
+}
+
+func (st *step) movedFrom() object {
+	form, id, _ := strings.Cut(text(st.after["parent"]), "#")
+	parent := asObject(st.old[form][st.spec.FormKey])
+	item := asObject(asObject(parent["children"])[text(st.after["id"])])
+	if parent["id"] != id || item["form"] != nil {
+		return nil
+	}
+	return item
+}
+
+func (st *step) move() {
+	var changed []string
+	for _, name := range []string{"state", "claim", "close", "verdict"} {
+		if !reflect.DeepEqual(st.before[name], st.after[name]) {
+			changed = append(changed, name)
+		}
+	}
+	if len(changed) == 0 {
+		return
+	}
+	from, to := standing(st.before, st.now), text(st.after["state"])
+	result := text(asObject(st.after["close"])["result"])
+	var fits []Action
+	for _, a := range st.spec.Actions {
+		if a.To == to && slices.Contains(a.From, from) &&
+			(a.Types == nil || slices.Contains(a.Types, text(st.after["type"]))) &&
+			(a.Results == nil || slices.Contains(a.Results, result)) &&
+			!slices.ContainsFunc(changed, func(name string) bool { return !slices.Contains(a.Writes, name) }) {
+			fits = append(fits, a)
+		}
+	}
+	if len(fits) == 0 {
+		st.add("no_such_step", st.ref, "from %s to %s %s by writing %s", from, to, result, strings.Join(changed, ", "))
+		return
+	}
+	i := slices.IndexFunc(fits, func(a Action) bool { return st.isAny(a.By) })
+	if i < 0 {
+		for _, a := range fits {
+			st.add("wrong_party", st.ref, "%s is done by %s", a.Name, strings.Join(a.By, ", "))
+		}
+		return
+	}
+	switch fits[i].Name {
+	case "claim":
+		st.term()
+		st.mayStart()
+	case "renew":
+		st.term()
+	case "close", "answer", "take out":
+		st.named("close", asObject(st.after["close"])["by"])
+	case "reopen":
+		if !st.saysWhy() {
+			st.add("reopened_without_why", st.ref, "add a comment in the same write")
+		}
+	}
+}
+
+func (st *step) term() {
+	claim := asObject(st.after["claim"])
+	st.named("claim", claim["by"])
+	until, ok := clock(claim["until"])
+	longest := st.now.Add(time.Duration(st.spec.Limits.ClaimHours) * time.Hour)
+	if ok && (!until.After(st.now) || until.After(longest)) {
+		st.add("claim_term", st.ref, "until %s, it is %s and a claim runs %d hours at most", claim["until"], st.now.Format(time.RFC3339), st.spec.Limits.ClaimHours)
+	}
+}
+
+func (st *step) mayStart() {
+	if at, ok := clock(st.after["not_before"]); ok && at.After(st.now) {
+		st.add("must_wait", st.ref, "not before %s", st.after["not_before"])
+	}
+	after, _ := st.after["after"].([]any)
+	for _, ref := range after {
+		if first := st.settled(text(ref)); first != nil && first.body["state"] != "closed" {
+			st.add("must_wait", st.ref, "%s is still open", first.ref)
+		}
+	}
+}
+
+func (st *step) settled(ref string) *node {
+	n := st.find(ref)
+	for range len(st.nodes) {
+		if n == nil {
+			return nil
+		}
+		next := text(asObject(n.body["close"])["superseded_by"])
+		if next == "" {
+			return n
+		}
+		n = st.find(next)
+	}
+	return n
+}
+
+func (st *step) saysWhy() bool {
+	old := asObject(st.before["comments"])
+	for key, value := range asObject(st.after["comments"]) {
+		if old[key] == nil && same(asObject(asObject(value)["by"]), st.actor) {
+			return true
+		}
+	}
+	return false
+}
+
+func (st *step) comments() {
+	old, now := asObject(st.before["comments"]), asObject(st.after["comments"])
+	for _, key := range sorted(old) {
+		if !reflect.DeepEqual(old[key], now[key]) {
+			st.add("erased", st.ref, "comment %s was changed or removed", key)
+		}
+	}
+	for _, key := range sorted(now) {
+		if old[key] == nil {
+			st.named("comment "+key, asObject(now[key])["by"])
+		}
+	}
+}
+
+func (st *step) children() {
+	old, now := asObject(st.before["children"]), asObject(st.after["children"])
+	form, _, _ := strings.Cut(st.ref, "#")
+	for _, key := range sorted(old) {
+		if now[key] == nil {
+			st.add("erased", st.ref, "item %s was removed: take it out instead", key)
+		}
+	}
+	for _, key := range sorted(now) {
+		was, is := asObject(old[key]), asObject(now[key])
+		inner := &step{checker: st.checker, old: st.old, actor: st.actor, now: st.now, before: was, after: is, ref: form + "#" + key, parentHolder: holder(st.after, st.now)}
+		switch {
+		case was == nil:
+			if len(st.before) > 0 {
+				st.permit("child")
+			}
+			if is["form"] == nil {
+				inner.run()
+			}
+		case reflect.DeepEqual(was, is):
+		case was["form"] != nil:
+			st.add("erased", st.ref, "the pointer to item %s was changed", key)
+		case is["form"] != nil:
+			st.permit("move out")
+		default:
+			inner.run()
+		}
+	}
+}
+
+func (st *step) permit(name string) {
+	a, state := st.spec.action(name), standing(st.before, st.now)
+	if !slices.Contains(a.From, state) {
+		st.add("no_such_step", st.ref, "%s is not done while %s", name, state)
+	} else if !st.isAny(a.By) {
+		st.add("wrong_party", st.ref, "%s is done by %s", name, strings.Join(a.By, ", "))
+	}
+}
+
+func (st *step) named(what string, by any) {
+	if !reflect.DeepEqual(by, any(st.actor)) {
+		st.add("wrong_name", st.ref, "%s names %v, %v acted", what, by, st.actor)
+	}
+}
+
+func (st *step) isAny(parties []string) bool {
+	return text(st.actor["person"]) != "" || slices.ContainsFunc(parties, st.is)
+}
+
+func (st *step) is(party string) bool {
+	switch party {
+	case "anyone":
+		return true
+	case "asker":
+		by := asObject(asObject(st.before["asked"])["by"])
+		return answersFor(by, st.actor) || by["role"] == nil && by["person"] == nil && st.is("owner")
+	case "owner":
+		return text(st.actor["role"]) != "" && st.actor["role"] == st.before["owner"]
+	case "holder":
+		return answersFor(holder(st.before, st.now), st.actor)
+	case "parent_holder":
+		return answersFor(st.parentHolder, st.actor)
+	}
+	return false
+}
+
+func answersFor(named, actor object) bool {
+	for _, key := range []string{"role", "person", "figaro"} {
+		if want := text(named[key]); want != "" {
+			return want == actor[key]
+		}
+	}
+	return false
+}
+
+func (s *Spec) written(field string) bool {
+	return slices.ContainsFunc(s.Actions, func(a Action) bool { return slices.Contains(a.Writes, field) })
+}
+
+func standing(body object, now time.Time) string {
+	state := text(body["state"])
+	if until, ok := clock(asObject(body["claim"])["until"]); state == "claimed" && ok && !until.After(now) {
+		return "new"
+	}
+	return state
+}
+
+func holder(body object, now time.Time) object {
+	if standing(body, now) != "claimed" {
+		return nil
+	}
+	return asObject(asObject(body["claim"])["by"])
+}
+
+func text(value any) string {
+	s, _ := value.(string)
+	return s
+}

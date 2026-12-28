@@ -1,0 +1,427 @@
+# August: the spec of a work order
+
+Made from `spec.json` by `go test -run Page -update`; a test fails when the two differ. The tables are the file, the examples are the test fixtures. All names in them are made up.
+
+One issue is one figaro form, under the single key `august`. One key, because figaro checks a version for one key at a time: so each write is whole, or refused because someone else wrote first.
+
+- **Names.** An issue is written `@form#id`. An inline item lives in its parent's `children` under its id. Moved out, it keeps the id, and the old place points to the new form, so an old name still leads to it.
+- **Order.** Children run side by side; `after` names what must be closed first. Every open child keeps its parent from closing. `blocks` says more: the parent's work itself cannot go on.
+- **Worked out, never stored.** Blocked: a child with `blocks` is open. Waiting: something in `after` is open. A blocking child counts as at least as urgent as its parent. A claim that ran out counts as new.
+- **Another try is another child.** Each attempt is a child with its own claim, log and result. A failed one is closed as superseded by the next, with its log as the proof.
+- **Long texts** live on a form of their own, written once, named with length and sha256. Not in the captains-log: the text then stands wherever its issue stands, under the same rights, and needs no commit.
+- **Who a party is.** Seats change hands. One who is written down with a role stands for the role: whoever holds it now may do what he could, and he himself no longer. One without a role stands for that figaro alone; what such a figaro asked, the owner may change in its place.
+- **Who acted** is what the CLI wrote: a record and no proof. A figaro can write past the CLI, and a tool can call itself a person. The form's history names the figaro behind each write.
+- **A question** is for a person, and its owner is the role that asks. The answer is his words, with the place where he said them; whoever writes it down closes the question.
+- **Checked or not.** The validator names each break by the rule in the last table. What it could not read (a form it was not given) it lists as unread, never as good.
+
+## The fields of an issue
+
+| field | what | there | changed by |
+|---|---|---|---|
+| `spec` | version of this file | always with place root or child | never |
+| `id` | 12 random hex digits, given once | always | never |
+| `type` | kind of work: work, review, question | always | never |
+| `title` | one line for people | always | asker, owner; while new |
+| `text` | what is asked and when it is done | always | asker, owner; while new |
+| `owner` | the role that answers for it, by its name | always | owner; while new |
+| `asked` | who made it, and when | always | never |
+| `answerer` | the person who has to answer, by name | always with type question | asker, owner; while new or claimed |
+| `options` | the answers to choose from | may be, with type question | asker; while new |
+| `priority` | how urgent: now, next, later | always | asker; while new or claimed |
+| `state` | where it stands: new, claimed, closed | always | only by: claim, give up, close, answer, take out, reopen |
+| `claim` | who works on it, and until when | always with state claimed | only by: claim, renew, give up, close, answer, take out |
+| `close` | result, proof and who closed it | always with state closed | only by: close, answer, take out, reopen |
+| `subject` | what is to be read: a commit, a span, a page | always with type review | asker; while new |
+| `verdict` | what the reviewer found: pass, changes | always with result done, state closed, type review | only by: close, reopen |
+| `parent` | the issue it is a child of; an inline item needs none | may be, with place root or child | never |
+| `blocks` | true: the parent's work cannot go on before it is closed | always with place child or inline | asker, owner, parent_holder; while new or claimed |
+| `after` | issues that must be closed before it is claimed; none: side by side | may be | asker, owner, holder, parent_holder; while new or claimed |
+| `not_before` | it is not claimed before this time | may be | asker, owner; while new or claimed |
+| `children` | by id: an item written out here, or a pointer to its own form | may be, with place root or child | only by: child, move out |
+| `comments` | by id: who said what, and when | may be | only by: comment |
+
+## Types
+
+| type | means | done is proved by |
+|---|---|---|
+| work | something to be made, changed, found out or decided | commit, log, page |
+| review | a reading of its parent's work by another than its holder | commit, log, page |
+| question | something a person has to say; the answer closes it | answer |
+
+## States
+
+| state | means |
+|---|---|
+| new | nobody works on it; a claim that has run out counts as new |
+| claimed | one holder works on it until the claim runs out |
+| closed | it has a result and a proof |
+
+## Actions
+
+| action | from | to | by | means |
+|---|---|---|---|---|
+| claim | new | claimed | anyone | take it; refused before not_before and while something in after is open |
+| renew | claimed | claimed | holder | keep it for another term |
+| give up | claimed | new | holder, owner | hand it back |
+| close | claimed | closed | holder | end it with a result and a proof (done, wont-do, obsolete, superseded) |
+| answer | new, claimed | closed | anyone | write down what the person said (done); only a question |
+| take out | new, claimed | closed | asker, owner, parent_holder | end it undone, with the reason (wont-do, obsolete, superseded) |
+| reopen | closed | new | asker, owner | only with a comment that says why |
+| comment | new, claimed, closed | same | anyone | add one; none is changed or removed |
+| child | new, claimed | same | asker, owner, holder | add an item or a review |
+| move out | new, claimed, closed | same | asker, owner, holder | an inline item gets a form of its own and keeps its id |
+
+## Who
+
+| party | is |
+|---|---|
+| asker | who made the issue (asked.by); for a figaro without a role, which may be gone, the owner stands in |
+| owner | who holds the role named in owner |
+| holder | who has the running claim (claim.by) |
+| parent_holder | the holder of the parent |
+| anyone | every figaro and every person |
+
+## Results
+
+| result | means | proof |
+|---|---|---|
+| done | what was asked exists | commit, log, page |
+| wont-do | it could be done and will not be | commit, log, page, reason |
+| obsolete | it no longer applies; also how an item is taken out | commit, log, page, reason |
+| superseded | another issue takes its place, named in superseded_by | commit, log, page, reason |
+
+## Limits
+
+| limit | value |
+|---|---|
+| a title and every other single line, bytes | 120 |
+| a text before it becomes a blob, bytes | 1024 |
+| one inline item, bytes | 2048 |
+| all inline items of a parent, bytes | 16384 |
+| one issue with all it carries, bytes | 65536 |
+| one blob, bytes | 98304 |
+| a claim, hours | 24 |
+
+## The smaller shapes
+
+| shape | field | what | there |
+|---|---|---|---|
+| actor | `role` | the role acted for, by its name | may be |
+| actor | `figaro` | the figaro that acted | may be |
+| actor | `person` | a person at a terminal; counts as every party | may be |
+| asked | `by` | the asker | always |
+| asked | `at` | for 'the oldest first' | always |
+| asked | `for` | the person whose wish it is, by name | may be |
+| claim | `by` | the holder | always |
+| claim | `until` | when it runs out | always |
+| close | `by` | who closed it, and for an answer who wrote it down | always |
+| close | `result` | how it ended: done, wont-do, obsolete, superseded | always |
+| close | `proof` | what shows it | always |
+| close | `superseded_by` | the issue that takes its place | always with result superseded |
+| proof | `kind` | what sort: commit, log, page, reason, answer | always |
+| proof | `value` | the commit, path, address, sentence or words | always |
+| proof | `where` | where and when he said it | always with proof answer |
+| proof | `option` | the option he chose | may be, with proof answer |
+| comment | `by` | its author | always |
+| comment | `at` | when it was said | always |
+| comment | `text` | what was said | always |
+| pointer | `form` | the form the item lives on | always |
+| blob_ref | `blob` | the form that holds the text | always |
+| blob_ref | `sha256` | of the text | always |
+| blob_ref | `bytes` | length of the text | always |
+| blob | `spec` | version of this file | always |
+| blob | `text` | the text, written once | always |
+
+## What the validator names
+
+| break | seen in | means |
+|---|---|---|
+| `not_an_issue` | a form | the form holds neither an issue nor a blob |
+| `unknown_field` | a form | a field this file does not name |
+| `missing_field` | a form | a field that must be there is not |
+| `misplaced_field` | a form | a field that does not belong to this state, type, place or result |
+| `wrong_kind` | a form | a value of the wrong kind |
+| `too_long` | a form | a title, text, item or issue over its limit |
+| `bad_proof` | a form | a proof the result or the type does not accept, or an option nobody offered |
+| `wrong_key` | a form | an inline item stands under another id than its own |
+| `duplicate_id` | a form | two issues carry one id |
+| `dangling` | a form | a reference to an issue or text that is not there |
+| `blob_changed` | a form | a blob does not match its length or sha256 |
+| `lost_link` | a form | parent and child do not name each other |
+| `open_child` | a form | a closed issue has an open child |
+| `review_not_passed` | a form | closed as done while its newest finished review asks for changes |
+| `own_review` | a form | a review by the one whose work it reads |
+| `cycle` | a form | issues that wait for each other in a ring |
+| `fixed_field` | a change | a field that never changes, or not in this state, was changed |
+| `wrong_party` | a change | the one who acted may not do this |
+| `no_such_step` | a change | no action leads from the old state to the new one |
+| `wrong_name` | a change | asked, claim, close or a comment names another than the one who acted |
+| `erased` | a change | an issue, item or comment was removed, or a comment was changed |
+| `claim_term` | a change | a claim that ends in the past or runs longer than claim_hours |
+| `must_wait` | a change | claimed before not_before or while something in after is open |
+| `reopened_without_why` | a change | reopened without a comment by the same one |
+
+## One issue, whole
+
+Form `@00000000000000000000000000000a01`:
+
+```json
+{
+  "august": {
+    "after": [
+      "@00000000000000000000000000000d01#0000000000d1"
+    ],
+    "asked": {
+      "at": "2026-01-05T08:00:00Z",
+      "by": {
+        "person": "miller"
+      }
+    },
+    "claim": {
+      "by": {
+        "figaro": "cccccccccccccccccccccccccccccccc"
+      },
+      "until": "2026-01-06T12:00:00Z"
+    },
+    "comments": {
+      "0000000000a9": {
+        "at": "2026-01-05T10:30:00Z",
+        "by": {
+          "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "role": "Mill Lead"
+        },
+        "text": "Seen twice this week, both times before noon."
+      }
+    },
+    "id": "0000000000a1",
+    "owner": "Mill Lead",
+    "priority": "next",
+    "spec": 1,
+    "state": "claimed",
+    "text": {
+      "blob": "@00000000000000000000000000000c01",
+      "bytes": 1400,
+      "sha256": "3cda3adcc6911597c50e8272ec8b91ef1cc6c193f66a220219036a51557469ba"
+    },
+    "title": "The mill wheel stops at low water",
+    "type": "work"
+  }
+}
+```
+
+Form `@00000000000000000000000000000c01`:
+
+```json
+{
+  "august_blob": {
+    "spec": 1,
+    "text": "The mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\nThe mill wheel stops at low water.\n"
+  }
+}
+```
+
+## One with children, a review and comments
+
+Form `@00000000000000000000000000000b01`:
+
+```json
+{
+  "august": {
+    "asked": {
+      "at": "2026-01-05T08:00:00Z",
+      "by": {
+        "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "role": "Mill Reader"
+      }
+    },
+    "children": {
+      "0000000000b2": {
+        "asked": {
+          "at": "2026-01-05T09:00:00Z",
+          "by": {
+            "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "role": "Mill Lead"
+          }
+        },
+        "blocks": true,
+        "close": {
+          "by": {
+            "figaro": "cccccccccccccccccccccccccccccccc"
+          },
+          "proof": {
+            "kind": "log",
+            "value": "mill/stones.log"
+          },
+          "result": "done"
+        },
+        "id": "0000000000b2",
+        "owner": "Mill Lead",
+        "priority": "next",
+        "state": "closed",
+        "text": "Done when the log shows it.",
+        "title": "Clean the stones",
+        "type": "work"
+      },
+      "0000000000b3": {
+        "after": [
+          "@00000000000000000000000000000b01#0000000000b2"
+        ],
+        "asked": {
+          "at": "2026-01-05T09:00:00Z",
+          "by": {
+            "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "role": "Mill Lead"
+          }
+        },
+        "blocks": true,
+        "id": "0000000000b3",
+        "owner": "Mill Lead",
+        "priority": "next",
+        "state": "new",
+        "text": "Done when the log shows it.",
+        "title": "Mend the sieve",
+        "type": "work"
+      },
+      "0000000000b4": {
+        "form": "@00000000000000000000000000000b04"
+      },
+      "0000000000b5": {
+        "asked": {
+          "at": "2026-01-05T10:00:00Z",
+          "by": {
+            "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "role": "Mill Lead"
+          }
+        },
+        "blocks": true,
+        "close": {
+          "by": {
+            "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "role": "Mill Reader"
+          },
+          "proof": {
+            "kind": "log",
+            "value": "mill/reading-1.log"
+          },
+          "result": "done"
+        },
+        "comments": {
+          "0000000000b9": {
+            "at": "2026-01-05T11:00:00Z",
+            "by": {
+              "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "role": "Mill Reader"
+            },
+            "text": "The lower stone still has grit at the rim."
+          }
+        },
+        "id": "0000000000b5",
+        "owner": "Mill Reader",
+        "priority": "next",
+        "state": "closed",
+        "subject": "mill/stones.log",
+        "text": "Done when the log shows it.",
+        "title": "Read the cleaning of the stones",
+        "type": "review",
+        "verdict": "changes"
+      }
+    },
+    "claim": {
+      "by": {
+        "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "role": "Mill Lead"
+      },
+      "until": "2026-01-06T12:00:00Z"
+    },
+    "comments": {
+      "0000000000b8": {
+        "at": "2026-01-05T11:10:00Z",
+        "by": {
+          "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "role": "Mill Lead"
+        },
+        "text": "Clean the rim again, then a second reading."
+      }
+    },
+    "id": "0000000000b1",
+    "owner": "Mill Lead",
+    "priority": "now",
+    "spec": 1,
+    "state": "claimed",
+    "text": "Ten sacks. Done when the store has them.",
+    "title": "Grind the winter wheat",
+    "type": "work"
+  }
+}
+```
+
+Form `@00000000000000000000000000000b04`:
+
+```json
+{
+  "august": {
+    "asked": {
+      "at": "2026-01-05T09:00:00Z",
+      "by": {
+        "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "role": "Mill Lead"
+      }
+    },
+    "blocks": false,
+    "id": "0000000000b4",
+    "owner": "Mill Lead",
+    "parent": "@00000000000000000000000000000b01#0000000000b1",
+    "priority": "next",
+    "spec": 1,
+    "state": "new",
+    "text": "Done when the log shows it.",
+    "title": "Bring the sacks",
+    "type": "work"
+  }
+}
+```
+
+## A question to a person, answered
+
+Form `@00000000000000000000000000000a02`:
+
+```json
+{
+  "august": {
+    "answerer": "miller",
+    "asked": {
+      "at": "2026-01-05T08:00:00Z",
+      "by": {
+        "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "role": "Mill Lead"
+      },
+      "for": "miller"
+    },
+    "close": {
+      "by": {
+        "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "role": "Mill Reader"
+      },
+      "proof": {
+        "kind": "answer",
+        "option": "keep",
+        "value": "Keep it, we may need it.",
+        "where": "Telegram, 5 January 09:10"
+      },
+      "result": "done"
+    },
+    "id": "0000000000a2",
+    "options": [
+      "sell",
+      "keep"
+    ],
+    "owner": "Mill Lead",
+    "priority": "now",
+    "spec": 1,
+    "state": "closed",
+    "text": "The buyer waits until Friday.",
+    "title": "Sell the old stone or keep it?",
+    "type": "question"
+  }
+}
+```

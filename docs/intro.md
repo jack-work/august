@@ -1,0 +1,15 @@
+# August: the spec of a work order
+
+Made from `spec.json` by `go test -run Page -update`; a test fails when the two differ. The tables are the file, the examples are the test fixtures. All names in them are made up.
+
+One issue is one figaro form, under the single key `august`. One key, because figaro checks a version for one key at a time: so each write is whole, or refused because someone else wrote first.
+
+- **Names.** An issue is written `@form#id`. An inline item lives in its parent's `children` under its id. Moved out, it keeps the id, and the old place points to the new form, so an old name still leads to it.
+- **Order.** Children run side by side; `after` names what must be closed first. Every open child keeps its parent from closing. `blocks` says more: the parent's work itself cannot go on.
+- **Worked out, never stored.** Blocked: a child with `blocks` is open. Waiting: something in `after` is open. A blocking child counts as at least as urgent as its parent. A claim that ran out counts as new.
+- **Another try is another child.** Each attempt is a child with its own claim, log and result. A failed one is closed as superseded by the next, with its log as the proof.
+- **Long texts** live on a form of their own, written once, named with length and sha256. Not in the captains-log: the text then stands wherever its issue stands, under the same rights, and needs no commit.
+- **Who a party is.** Seats change hands. One who is written down with a role stands for the role: whoever holds it now may do what he could, and he himself no longer. One without a role stands for that figaro alone; what such a figaro asked, the owner may change in its place.
+- **Who acted** is what the CLI wrote: a record and no proof. A figaro can write past the CLI, and a tool can call itself a person. The form's history names the figaro behind each write.
+- **A question** is for a person, and its owner is the role that asks. The answer is his words, with the place where he said them; whoever writes it down closes the question.
+- **Checked or not.** The validator names each break by the rule in the last table. What it could not read (a form it was not given) it lists as unread, never as good.

@@ -1,0 +1,159 @@
+{
+  "spec": 1,
+  "form_key": "august",
+  "blob_key": "august_blob",
+  "limits": {
+    "title_bytes": 120,
+    "text_bytes": 1024,
+    "inline_bytes": 2048,
+    "inline_total_bytes": 16384,
+    "issue_bytes": 65536,
+    "blob_bytes": 98304,
+    "claim_hours": 24
+  },
+  "types": [
+    {"name": "work", "say": "something to be made, changed, found out or decided"},
+    {"name": "review", "say": "a reading of its parent's work by another than its holder"},
+    {"name": "question", "done_by": ["answer"], "say": "something a person has to say; the answer closes it"}
+  ],
+  "states": [
+    {"name": "new", "say": "nobody works on it; a claim that has run out counts as new"},
+    {"name": "claimed", "say": "one holder works on it until the claim runs out"},
+    {"name": "closed", "say": "it has a result and a proof"}
+  ],
+  "results": [
+    {"name": "done", "proofs": ["commit", "log", "page"], "say": "what was asked exists"},
+    {"name": "wont-do", "proofs": ["commit", "log", "page", "reason"], "say": "it could be done and will not be"},
+    {"name": "obsolete", "proofs": ["commit", "log", "page", "reason"], "say": "it no longer applies; also how an item is taken out"},
+    {"name": "superseded", "proofs": ["commit", "log", "page", "reason"], "say": "another issue takes its place, named in superseded_by"}
+  ],
+  "proofs": [
+    {"name": "commit", "say": "repository and full commit id"},
+    {"name": "log", "say": "path of a log or a captains-log entry"},
+    {"name": "page", "say": "address of a page"},
+    {"name": "reason", "say": "one sentence why not"},
+    {"name": "answer", "say": "what the person said, in his words; only for a question"}
+  ],
+  "priorities": [
+    {"name": "now", "say": "before anything else"},
+    {"name": "next", "say": "after what is now"},
+    {"name": "later", "say": "when nothing else waits"}
+  ],
+  "verdicts": [
+    {"name": "pass", "say": "the reviewed work may close"},
+    {"name": "changes", "say": "it may not close yet; the next reading is a new review"}
+  ],
+  "parties": [
+    {"name": "asker", "say": "who made the issue (asked.by); for a figaro without a role, which may be gone, the owner stands in"},
+    {"name": "owner", "say": "who holds the role named in owner"},
+    {"name": "holder", "say": "who has the running claim (claim.by)"},
+    {"name": "parent_holder", "say": "the holder of the parent"},
+    {"name": "anyone", "say": "every figaro and every person"}
+  ],
+  "shapes": {
+    "issue": [
+      {"name": "spec", "kind": "spec", "required": true, "only": {"place": ["root", "child"]}, "say": "version of this file"},
+      {"name": "id", "kind": "id", "required": true, "say": "12 random hex digits, given once"},
+      {"name": "type", "kind": "enum", "of": "types", "required": true, "say": "kind of work"},
+      {"name": "title", "kind": "line", "required": true, "change": {"in": ["new"], "by": ["asker", "owner"]}, "say": "one line for people"},
+      {"name": "text", "kind": "text", "required": true, "change": {"in": ["new"], "by": ["asker", "owner"]}, "say": "what is asked and when it is done"},
+      {"name": "owner", "kind": "line", "required": true, "change": {"in": ["new"], "by": ["owner"]}, "say": "the role that answers for it, by its name"},
+      {"name": "asked", "kind": "object", "of": "asked", "required": true, "say": "who made it, and when"},
+      {"name": "answerer", "kind": "line", "required": true, "only": {"type": ["question"]}, "change": {"in": ["new", "claimed"], "by": ["asker", "owner"]}, "say": "the person who has to answer, by name"},
+      {"name": "options", "kind": "list", "of": "line", "only": {"type": ["question"]}, "change": {"in": ["new"], "by": ["asker"]}, "say": "the answers to choose from"},
+      {"name": "priority", "kind": "enum", "of": "priorities", "required": true, "change": {"in": ["new", "claimed"], "by": ["asker"]}, "say": "how urgent"},
+      {"name": "state", "kind": "enum", "of": "states", "required": true, "say": "where it stands"},
+      {"name": "claim", "kind": "object", "of": "claim", "required": true, "only": {"state": ["claimed"]}, "say": "who works on it, and until when"},
+      {"name": "close", "kind": "object", "of": "close", "required": true, "only": {"state": ["closed"]}, "say": "result, proof and who closed it"},
+      {"name": "subject", "kind": "line", "required": true, "only": {"type": ["review"]}, "change": {"in": ["new"], "by": ["asker"]}, "say": "what is to be read: a commit, a span, a page"},
+      {"name": "verdict", "kind": "enum", "of": "verdicts", "required": true, "only": {"type": ["review"], "state": ["closed"], "result": ["done"]}, "say": "what the reviewer found"},
+      {"name": "parent", "kind": "ref", "only": {"place": ["root", "child"]}, "say": "the issue it is a child of; an inline item needs none"},
+      {"name": "blocks", "kind": "bool", "required": true, "only": {"place": ["child", "inline"]}, "change": {"in": ["new", "claimed"], "by": ["asker", "owner", "parent_holder"]}, "say": "true: the parent's work cannot go on before it is closed"},
+      {"name": "after", "kind": "list", "of": "ref", "change": {"in": ["new", "claimed"], "by": ["asker", "owner", "holder", "parent_holder"]}, "say": "issues that must be closed before it is claimed; none: side by side"},
+      {"name": "not_before", "kind": "time", "change": {"in": ["new", "claimed"], "by": ["asker", "owner"]}, "say": "it is not claimed before this time"},
+      {"name": "children", "kind": "map", "of": "child", "only": {"place": ["root", "child"]}, "say": "by id: an item written out here, or a pointer to its own form"},
+      {"name": "comments", "kind": "map", "of": "comment", "say": "by id: who said what, and when"}
+    ],
+    "pointer": [
+      {"name": "form", "kind": "form", "required": true, "say": "the form the item lives on"}
+    ],
+    "asked": [
+      {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "the asker"},
+      {"name": "at", "kind": "time", "required": true, "say": "for 'the oldest first'"},
+      {"name": "for", "kind": "line", "say": "the person whose wish it is, by name"}
+    ],
+    "claim": [
+      {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "the holder"},
+      {"name": "until", "kind": "time", "required": true, "say": "when it runs out"}
+    ],
+    "close": [
+      {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "who closed it, and for an answer who wrote it down"},
+      {"name": "result", "kind": "enum", "of": "results", "required": true, "say": "how it ended"},
+      {"name": "proof", "kind": "object", "of": "proof", "required": true, "say": "what shows it"},
+      {"name": "superseded_by", "kind": "ref", "required": true, "only": {"result": ["superseded"]}, "say": "the issue that takes its place"}
+    ],
+    "proof": [
+      {"name": "kind", "kind": "enum", "of": "proofs", "required": true, "say": "what sort"},
+      {"name": "value", "kind": "text", "required": true, "say": "the commit, path, address, sentence or words"},
+      {"name": "where", "kind": "line", "required": true, "only": {"proof": ["answer"]}, "say": "where and when he said it"},
+      {"name": "option", "kind": "line", "only": {"proof": ["answer"]}, "say": "the option he chose"}
+    ],
+    "comment": [
+      {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "its author"},
+      {"name": "at", "kind": "time", "required": true, "say": "when it was said"},
+      {"name": "text", "kind": "text", "required": true, "say": "what was said"}
+    ],
+    "actor": [
+      {"name": "role", "kind": "line", "say": "the role acted for, by its name"},
+      {"name": "figaro", "kind": "aria", "say": "the figaro that acted"},
+      {"name": "person", "kind": "line", "say": "a person at a terminal; counts as every party"}
+    ],
+    "blob_ref": [
+      {"name": "blob", "kind": "form", "required": true, "say": "the form that holds the text"},
+      {"name": "sha256", "kind": "sha256", "required": true, "say": "of the text"},
+      {"name": "bytes", "kind": "count", "required": true, "say": "length of the text"}
+    ],
+    "blob": [
+      {"name": "spec", "kind": "spec", "required": true, "say": "version of this file"},
+      {"name": "text", "kind": "blob_text", "required": true, "say": "the text, written once"}
+    ]
+  },
+  "actions": [
+    {"name": "claim", "from": ["new"], "to": "claimed", "by": ["anyone"], "writes": ["state", "claim"], "say": "take it; refused before not_before and while something in after is open"},
+    {"name": "renew", "from": ["claimed"], "to": "claimed", "by": ["holder"], "writes": ["claim"], "say": "keep it for another term"},
+    {"name": "give up", "from": ["claimed"], "to": "new", "by": ["holder", "owner"], "writes": ["state", "claim"], "say": "hand it back"},
+    {"name": "close", "from": ["claimed"], "to": "closed", "by": ["holder"], "results": ["done", "wont-do", "obsolete", "superseded"], "writes": ["state", "claim", "close", "verdict"], "say": "end it with a result and a proof"},
+    {"name": "answer", "from": ["new", "claimed"], "to": "closed", "by": ["anyone"], "types": ["question"], "results": ["done"], "writes": ["state", "claim", "close"], "say": "write down what the person said"},
+    {"name": "take out", "from": ["new", "claimed"], "to": "closed", "by": ["asker", "owner", "parent_holder"], "results": ["wont-do", "obsolete", "superseded"], "writes": ["state", "claim", "close"], "say": "end it undone, with the reason"},
+    {"name": "reopen", "from": ["closed"], "to": "new", "by": ["asker", "owner"], "writes": ["state", "close", "verdict"], "say": "only with a comment that says why"},
+    {"name": "comment", "from": ["new", "claimed", "closed"], "by": ["anyone"], "writes": ["comments"], "say": "add one; none is changed or removed"},
+    {"name": "child", "from": ["new", "claimed"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "add an item or a review"},
+    {"name": "move out", "from": ["new", "claimed", "closed"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "an inline item gets a form of its own and keeps its id"}
+  ],
+  "checks": [
+    {"name": "not_an_issue", "say": "the form holds neither an issue nor a blob"},
+    {"name": "unknown_field", "say": "a field this file does not name"},
+    {"name": "missing_field", "say": "a field that must be there is not"},
+    {"name": "misplaced_field", "say": "a field that does not belong to this state, type, place or result"},
+    {"name": "wrong_kind", "say": "a value of the wrong kind"},
+    {"name": "too_long", "say": "a title, text, item or issue over its limit"},
+    {"name": "bad_proof", "say": "a proof the result or the type does not accept, or an option nobody offered"},
+    {"name": "wrong_key", "say": "an inline item stands under another id than its own"},
+    {"name": "duplicate_id", "say": "two issues carry one id"},
+    {"name": "dangling", "say": "a reference to an issue or text that is not there"},
+    {"name": "blob_changed", "say": "a blob does not match its length or sha256"},
+    {"name": "lost_link", "say": "parent and child do not name each other"},
+    {"name": "open_child", "say": "a closed issue has an open child"},
+    {"name": "review_not_passed", "say": "closed as done while its newest finished review asks for changes"},
+    {"name": "own_review", "say": "a review by the one whose work it reads"},
+    {"name": "cycle", "say": "issues that wait for each other in a ring"},
+    {"name": "fixed_field", "when": "change", "say": "a field that never changes, or not in this state, was changed"},
+    {"name": "wrong_party", "when": "change", "say": "the one who acted may not do this"},
+    {"name": "no_such_step", "when": "change", "say": "no action leads from the old state to the new one"},
+    {"name": "wrong_name", "when": "change", "say": "asked, claim, close or a comment names another than the one who acted"},
+    {"name": "erased", "when": "change", "say": "an issue, item or comment was removed, or a comment was changed"},
+    {"name": "claim_term", "when": "change", "say": "a claim that ends in the past or runs longer than claim_hours"},
+    {"name": "must_wait", "when": "change", "say": "claimed before not_before or while something in after is open"},
+    {"name": "reopened_without_why", "when": "change", "say": "reopened without a comment by the same one"}
+  ]
+}
