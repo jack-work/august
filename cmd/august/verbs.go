@@ -226,7 +226,7 @@ func (c *call) toldMoved(ctx context.Context, m august.Moved) error {
 		From       string `json:"from,omitempty"`
 		FromIsFree bool   `json:"from_is_free"`
 	}{c.desk.Spec.EncodeView(v), m.From, m.FromIsFree})
-	return nil
+	return c.whole(v)
 }
 
 func defineNew(c *call) func(context.Context) error {
@@ -315,13 +315,13 @@ func (c *call) tree(ctx context.Context, ref string) error {
 	}
 	if c.json {
 		c.print(c.desk.Spec.EncodeView(v))
-		return nil
+		return c.whole(v)
 	}
 	fmt.Fprintln(c.out, line(v))
 	for _, child := range v.Children {
 		fmt.Fprintln(c.out, "  "+line(child))
 	}
-	return nil
+	return c.whole(v)
 }
 
 func defineShow(c *call) func(context.Context) error {
@@ -332,10 +332,10 @@ func defineShow(c *call) func(context.Context) error {
 		}
 		if c.json {
 			c.print(c.desk.Spec.EncodeView(v))
-			return nil
+		} else {
+			fmt.Fprint(c.out, page(v))
 		}
-		fmt.Fprint(c.out, page(v))
-		return nil
+		return c.whole(v)
 	}
 }
 
@@ -360,7 +360,7 @@ func defineList(c *call) func(context.Context) error {
 				l.Issues[i] = c.desk.Spec.EncodeView(v)
 			}
 			c.print(l)
-			return nil
+			return c.whole(l.Issues...)
 		}
 		for _, v := range l.Issues {
 			fmt.Fprintln(c.out, line(v))
@@ -368,7 +368,7 @@ func defineList(c *call) func(context.Context) error {
 		for _, form := range l.Unread {
 			fmt.Fprintln(c.err, "not read:", form)
 		}
-		return nil
+		return c.whole(l.Issues...)
 	}
 }
 

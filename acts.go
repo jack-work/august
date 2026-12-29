@@ -154,7 +154,7 @@ func (d *draft) parent(ref string) (object, string, error) {
 		return nil, "", err
 	}
 	form, _, _ := strings.Cut(at, "#")
-	if asObject(d.world[form][d.Spec.FormKey])["id"] != parent["id"] {
+	if text(asObject(d.world[form][d.Spec.FormKey])["id"]) != text(parent["id"]) {
 		return nil, "", fmt.Errorf("%w: %s is an inline item and has no children: move it out first (august move-out)", ErrInput, at)
 	}
 	return parent, at, nil

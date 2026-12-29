@@ -90,5 +90,6 @@ august send-back '@form#id' --why 'what is not right yet'   its holder has it ag
 | 3 | the spec does not allow it, and says why. `wrong_party`: only the asker, the owner or the holder may do this. Ask one of them, or leave a comment; never write past the command |
 | 4 | others kept writing the same issue: try again |
 | 5 | there is no such issue |
+| 6 | done, but an issue it shows breaks the spec: each break is named with its issue and field. Somebody wrote the form by hand. Tell its owner; do not mend it past the command yourself |
 
 `note: ... the index ... is behind`: your change IS written; run the `--repair` line it prints. With several roles say which one acts: `--as 'Mill Lead'`.

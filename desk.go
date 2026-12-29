@@ -27,8 +27,9 @@ type Board struct {
 }
 
 type Listed struct {
-	Form string
-	Name string
+	Form    string
+	Name    string
+	Written int64
 }
 
 type Caller struct {
@@ -54,14 +55,15 @@ type Forms interface {
 
 type Refused struct {
 	Breaks []Break
+	Before []Break
 }
 
 func (r *Refused) Error() string {
-	lines := []string{"the spec does not allow this"}
-	for _, b := range r.Breaks {
-		lines = append(lines, fmt.Sprintf("  %s at %s: %s", b.Rule, b.At, b.Say))
+	said := "the spec does not allow this" + eachLine(r.Breaks)
+	if len(r.Before) > 0 {
+		said += "\nand the form breaks the spec already, mend that first" + eachLine(r.Before)
 	}
-	return strings.Join(lines, "\n")
+	return said
 }
 
 type Desk struct {
@@ -141,7 +143,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 		before := worldOf(boards)
 		ref, after, dr, err := d.allowed(before, acting, posts, now, &ids, edit)
 		if err != nil {
-			return "", err
+			return "", d.standing(before, refs, err)
 		}
 		if err := secretIn(before, after); err != nil {
 			return "", err
@@ -220,6 +222,23 @@ func (d *Desk) landed(ctx context.Context, form string, from uint64, want object
 	return nil
 }
 
+func (d *Desk) standing(before World, refs []string, err error) error {
+	var refused *Refused
+	if errors.As(err, &refused) {
+		for _, ref := range refs {
+			form, _, _ := strings.Cut(ref, "#")
+			found := d.Spec.breaksOn(form, before[form])
+			for _, at := range sorted(found) {
+				refused.Before = append(refused.Before, found[at]...)
+			}
+		}
+	}
+	for _, ref := range refs {
+		err = d.unread(before, ref, err)
+	}
+	return err
+}
+
 func leftBehind(err error, born map[string]string, spare []string) error {
 	if len(born) == 0 {
 		return err
@@ -263,7 +282,7 @@ func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time,
 			return ref, after, dr, nil
 		}
 		if refusal == nil {
-			refusal = &Refused{fresh}
+			refusal = &Refused{Breaks: fresh}
 		}
 	}
 	return "", nil, nil, refusal

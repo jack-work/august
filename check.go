@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,9 +18,10 @@ import (
 type World map[string]map[string]any
 
 type Break struct {
-	Rule string `json:"rule"`
-	At   string `json:"at"`
-	Say  string `json:"say"`
+	Rule  string `json:"rule"`
+	At    string `json:"at"`
+	Field string `json:"field,omitempty"`
+	Say   string `json:"say"`
 }
 
 type Role struct {
@@ -98,7 +100,11 @@ func (s *Spec) examine(w World, roles Roles) *checker {
 }
 
 func (c *checker) add(rule, at, say string, args ...any) {
-	c.report.Breaks = append(c.report.Breaks, Break{rule, at, fmt.Sprintf(say, args...)})
+	c.report.Breaks = append(c.report.Breaks, Break{Rule: rule, At: at, Say: fmt.Sprintf(say, args...)})
+}
+
+func (c *checker) addField(rule, at, field, say string, args ...any) {
+	c.report.Breaks = append(c.report.Breaks, Break{rule, at, field, field + ": " + fmt.Sprintf(say, args...)})
 }
 
 func (c *checker) form(form string) {
@@ -113,11 +119,11 @@ func (c *checker) form(form string) {
 		c.add("two_in_one", form, "it holds more than one of %s, %s and %s", c.spec.FormKey, c.spec.BlobKey, c.spec.IndexKey)
 	}
 	if blob, isBlob := c.world[form][c.spec.BlobKey].(object); isBlob && !ok {
-		c.shape(form, "blob", blob, nil)
+		c.shape(form, "", "blob", blob, nil)
 		return
 	}
 	if index, isIndex := c.world[form][c.spec.IndexKey].(object); isIndex && !ok {
-		c.shape(form, "index", index, nil)
+		c.shape(form, "", "index", index, nil)
 		return
 	}
 	if !ok {
@@ -126,6 +132,9 @@ func (c *checker) form(form string) {
 	}
 	id, parent := text(body["id"]), text(body["parent"])
 	n := &node{ref: form + "#" + id, body: body, parent: parent}
+	if name, named := c.world[form]["name"]; named && name != namedAs+id {
+		c.addField("wrong_key", n.ref, "id", "the form is named %v and would have to be %q", name, namedAs+id)
+	}
 	c.issue(n)
 	if size := encodedSize(body); size > c.spec.Limits.Issue {
 		c.add("too_long", n.ref, "the issue takes %d bytes, the limit is %d: go on in a child, or put its text in a blob", size, c.spec.Limits.Issue)
@@ -144,7 +153,7 @@ func (c *checker) form(form string) {
 		}
 		c.issue(&node{ref: at, body: child, inline: true, parent: n.ref})
 		if child["id"] != key {
-			c.add("wrong_key", at, "the item's own id is %v", child["id"])
+			c.addField("wrong_key", at, "id", "the item's own id is %v", child["id"])
 		}
 		size := encodedSize(child)
 		total += size
@@ -159,20 +168,20 @@ func (c *checker) form(form string) {
 
 func (c *checker) issue(n *node) {
 	c.nodes[n.ref] = n
-	c.shape(n.ref, "issue", n.body, circumstances(n.body, n.inline))
+	c.shape(n.ref, "", "issue", n.body, circumstances(n.body, n.inline))
 	closing := asObject(n.body["close"])
 	proof := asObject(closing["proof"])
 	result, kind := text(closing["result"]), text(proof["kind"])
 	if accepted := c.spec.proofsOf(text(n.body["type"]), result); accepted != nil && slices.Contains(c.spec.names("proofs"), kind) && !slices.Contains(accepted, kind) {
-		c.add("bad_proof", n.ref, "%s takes %s, not %s", result, strings.Join(accepted, ", "), kind)
+		c.addField("bad_proof", n.ref, "close.proof.kind", "%s takes %s, not %s", result, strings.Join(accepted, ", "), kind)
 	}
 	if offered := asObject(n.body["offered"]); offered != nil {
 		if accepted := c.spec.proofsOf(text(n.body["type"]), "done"); !slices.Contains(accepted, text(offered["kind"])) {
-			c.add("bad_proof", n.ref, "a reader takes %s, not %v", strings.Join(accepted, ", "), offered["kind"])
+			c.addField("bad_proof", n.ref, "offered.kind", "a reader takes %s, not %v", strings.Join(accepted, ", "), offered["kind"])
 		}
 	}
-	if options, _ := n.body["options"].([]any); proof["option"] != nil && !slices.Contains(options, proof["option"]) {
-		c.add("bad_proof", n.ref, "the option is none of those the question offers")
+	if options, _ := n.body["options"].([]any); proof["option"] != nil && !slices.ContainsFunc(options, func(one any) bool { return reflect.DeepEqual(one, proof["option"]) }) {
+		c.addField("bad_proof", n.ref, "close.proof.option", "it is none of those the question offers")
 	}
 	c.praxis(n)
 }
@@ -185,7 +194,7 @@ func (c *checker) owner(n *node) {
 	case !there:
 		c.add("no_owner", n.ref, "%v %v", owner["name"], owner["form"])
 	case name != owner["name"]:
-		c.report.Notes = append(c.report.Notes, Break{"renamed", n.ref, fmt.Sprintf("%v is %s now", owner["name"], name)})
+		c.report.Notes = append(c.report.Notes, Break{Rule: "renamed", At: n.ref, Say: fmt.Sprintf("%v is %s now", owner["name"], name)})
 	}
 }
 
@@ -199,7 +208,7 @@ func (c *checker) praxis(n *node) {
 		made, _ := asObject(asObject(n.body["praxis"])[key])["made"].([]any)
 		for _, id := range made {
 			if asObject(n.body["children"])[text(id)] == nil {
-				c.add("dangling", n.ref, "praxis %s: there is no child %v", key, id)
+				c.addField("dangling", n.ref, "praxis."+key+".made", "there is no child %v", id)
 			}
 		}
 	}
@@ -235,7 +244,7 @@ func (s *Spec) belongs(f Field, now map[string]string) (yes, known bool) {
 	return yes, known
 }
 
-func (c *checker) shape(at, name string, body object, now map[string]string) {
+func (c *checker) shape(at, path, name string, body object, now map[string]string) {
 	fields := c.spec.Shapes[name]
 	if name == "proof" {
 		proof := map[string]string{"proof": text(body["kind"])}
@@ -246,7 +255,7 @@ func (c *checker) shape(at, name string, body object, now map[string]string) {
 	}
 	for _, key := range sorted(body) {
 		if !slices.ContainsFunc(fields, func(f Field) bool { return f.Name == key }) {
-			c.add("unknown_field", at, "%s: a %s has no such field", key, name)
+			c.addField("unknown_field", at, path+key, "%s has no such field", article(name))
 		}
 	}
 	for _, f := range fields {
@@ -254,21 +263,22 @@ func (c *checker) shape(at, name string, body object, now map[string]string) {
 		yes, known := c.spec.belongs(f, now)
 		switch {
 		case !present && f.Required && yes:
-			c.add("missing_field", at, "%s: %s", f.Name, f.Say)
+			c.addField("missing_field", at, path+f.Name, "it is missing: %s", f.Say)
 		case present && !yes && known:
-			c.add("misplaced_field", at, "%s: only with %s", f.Name, conditions(f.Only))
+			c.addField("misplaced_field", at, path+f.Name, "only with %s", conditions(f.Only))
 		}
 		if present {
-			c.value(at, f, value, now)
+			c.value(at, path, f, value, now)
 		}
 	}
 	if name == "actor" && len(body) == 0 {
-		c.add("missing_field", at, "an actor names a role, a figaro or a person")
+		c.addField("missing_field", at, strings.TrimSuffix(path, "."), "an actor names a role, a figaro or a person")
 	}
 }
 
-func (c *checker) value(at string, f Field, value any, now map[string]string) {
-	wrong := func(want string) { c.add("wrong_kind", at, "%s: wants %s", f.Name, want) }
+func (c *checker) value(at, path string, f Field, value any, now map[string]string) {
+	field := path + f.Name
+	wrong := func(want string) { c.addField("wrong_kind", at, field, "wants %s", want) }
 	text, isText := value.(string)
 	switch f.Kind {
 	case "spec":
@@ -308,40 +318,44 @@ func (c *checker) value(at string, f Field, value any, now map[string]string) {
 			wrong("@form#id")
 			return
 		}
-		c.resolve(at, f.Name, text)
+		c.resolve(at, field, text)
 	case "time":
 		if _, ok := clock(value); !ok {
 			wrong("a time such as 2026-01-02T15:04:05Z")
 		}
 	case "enum":
 		if names := c.spec.names(f.Of); !slices.Contains(names, text) {
-			wrong("one of " + strings.Join(names, ", "))
+			stored := make([]string, len(names))
+			for i, name := range names {
+				stored[i] = enumName(name)
+			}
+			wrong("one of " + strings.Join(stored, ", ") + odd(value))
 		}
 	case "line":
 		if strings.TrimSpace(text) == "" || strings.ContainsFunc(text, unicode.IsControl) {
 			wrong("one line, not empty")
 		}
 		if len(text) > c.spec.Limits.Title {
-			c.add("too_long", at, "%s: %d bytes, the limit is %d", f.Name, len(text), c.spec.Limits.Title)
+			c.addField("too_long", at, field, "%d bytes, the limit is %d", len(text), c.spec.Limits.Title)
 		}
 	case "blob_text":
 		if !isText || strings.TrimSpace(text) == "" {
 			wrong("a text, not empty")
 		}
 		if size := encodedSize(text); size > c.spec.Limits.Blob {
-			c.add("too_long", at, "%s: %d bytes, the limit is %d", f.Name, size, c.spec.Limits.Blob)
+			c.addField("too_long", at, field, "%d bytes, the limit is %d", size, c.spec.Limits.Blob)
 		}
 	case "text":
 		if ref := asObject(value); ref != nil {
-			c.shape(at, "blob_ref", ref, now)
-			c.blob(at, f.Name, ref)
+			c.shape(at, field+".", "blob_ref", ref, now)
+			c.blob(at, field, ref)
 			return
 		}
 		if !isText || strings.TrimSpace(text) == "" {
 			wrong("a text, not empty, or a blob")
 		}
 		if len(text) > c.spec.Limits.Text {
-			c.add("too_long", at, "%s: %d bytes, the limit is %d: put it in a blob", f.Name, len(text), c.spec.Limits.Text)
+			c.addField("too_long", at, field, "%d bytes, the limit is %d: put it in a blob", len(text), c.spec.Limits.Text)
 		}
 	case "object":
 		body := asObject(value)
@@ -349,7 +363,7 @@ func (c *checker) value(at string, f Field, value any, now map[string]string) {
 			wrong("an object")
 			return
 		}
-		c.shape(at, f.Of, body, now)
+		c.shape(at, field+".", f.Of, body, now)
 	case "list":
 		items, ok := value.([]any)
 		if !ok {
@@ -360,7 +374,7 @@ func (c *checker) value(at string, f Field, value any, now map[string]string) {
 			wrong("at least one")
 		}
 		for _, item := range items {
-			c.value(at, Field{Name: f.Name, Kind: f.Of}, item, now)
+			c.value(at, path, Field{Name: f.Name, Kind: f.Of}, item, now)
 		}
 	case "map":
 		body := asObject(value)
@@ -377,14 +391,29 @@ func (c *checker) value(at string, f Field, value any, now map[string]string) {
 			case entry == nil:
 				wrong("an object under " + key)
 			case f.Of != "child":
-				c.shape(at+"/"+key, f.Of, entry, now)
+				c.shape(at, field+"."+key+".", f.Of, entry, now)
 			case entry["form"] != nil:
-				c.shape(at+"/"+key, "pointer", entry, now)
+				c.shape(at, field+"."+key+".", "pointer", entry, now)
 			}
 		}
 	default:
 		wrong("a kind this validator knows, not " + f.Kind)
 	}
+}
+
+func odd(value any) string {
+	text, isText := value.(string)
+	if text = strings.TrimPrefix(text, strange); !isText || text == "" || len(text) > 40 || strings.ContainsFunc(text, unicode.IsControl) {
+		return ""
+	}
+	return fmt.Sprintf(", not %q", text)
+}
+
+func article(name string) string {
+	if strings.ContainsAny(name[:1], "aeiou") {
+		return "an " + name
+	}
+	return "a " + name
 }
 
 func (c *checker) blob(at, field string, ref object) {
@@ -398,12 +427,12 @@ func (c *checker) blob(at, field string, ref object) {
 	}
 	text, ok := asObject(c.world[form][c.spec.BlobKey])["text"].(string)
 	if !ok {
-		c.add("dangling", at, "%s: %s holds no text", field, form)
+		c.addField("dangling", at, field, "%s holds no text", form)
 		return
 	}
 	sum := sha256.Sum256([]byte(text))
 	if ref["sha256"] != hex.EncodeToString(sum[:]) || ref["bytes"] != float64(len(text)) {
-		c.add("blob_changed", at, "%s: %s has %d bytes and sha256 %x", field, form, len(text), sum)
+		c.addField("blob_changed", at, field, "%s has %d bytes and sha256 %x", form, len(text), sum)
 	}
 }
 
@@ -421,7 +450,7 @@ func (c *checker) resolve(at, field, ref string) {
 	if !readable {
 		c.missing[ref] = true
 	} else if !found {
-		c.add("dangling", at, "%s: there is no %s", field, ref)
+		c.addField("dangling", at, field, "there is no %s", ref)
 	}
 }
 
@@ -486,7 +515,7 @@ func (c *checker) links(n *node) {
 		if found, readable := c.exists(to); !readable {
 			c.missing[to] = true
 		} else if !found {
-			c.add("dangling", n.ref, "children: there is no %s", to)
+			c.addField("dangling", n.ref, "children."+key, "there is no %s", to)
 		} else if !c.signs[form+"#"+key] && (c.nodes[to] == nil || c.nodes[to].parent != n.ref) {
 			c.add("lost_link", n.ref, "its child %s does not name it as parent", to)
 		}
@@ -570,8 +599,12 @@ func same(a, b object) bool {
 			return true
 		}
 	}
-	role := asObject(a["role"])["form"]
-	return role != nil && role == asObject(b["role"])["form"]
+	return sameRole(asObject(a["role"]), asObject(b["role"]))
+}
+
+func sameRole(a, b object) bool {
+	form := text(a["form"])
+	return form != "" && form == text(b["form"])
 }
 
 func askedAt(body object) time.Time {

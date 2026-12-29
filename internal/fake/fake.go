@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -51,7 +52,7 @@ func (f *Forms) Named(_ context.Context, prefix string) ([]august.Listed, error)
 	var out []august.Listed
 	for _, id := range f.order {
 		if name, _ := f.last(id).Keys["name"].(string); strings.HasPrefix(name, prefix) {
-			out = append(out, august.Listed{Form: id, Name: name})
+			out = append(out, august.Listed{Form: id, Name: name, Written: int64(f.last(id).Version)})
 		}
 	}
 	if f.Backwards {
@@ -130,4 +131,29 @@ func copied(from any) (map[string]any, error) {
 	var keys map[string]any
 	err = json.Unmarshal(raw, &keys)
 	return keys, err
+}
+
+func (f *Forms) Clone() *Forms {
+	out := *f
+	out.held, out.state, out.order, out.Held = maps.Clone(f.held), maps.Clone(f.state), slices.Clone(f.order), slices.Clone(f.Held)
+	for id, log := range out.held {
+		out.held[id] = slices.Clip(log)
+	}
+	return &out
+}
+
+func (f *Forms) Indexes() []string {
+	var out []string
+	for _, id := range f.order {
+		if f.last(id).Keys["august_index"] != nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func (f *Forms) Kill(id string) {
+	delete(f.held, id)
+	delete(f.state, id)
+	f.order = slices.DeleteFunc(f.order, func(one string) bool { return one == id })
 }

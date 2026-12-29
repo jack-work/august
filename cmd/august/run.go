@@ -25,6 +25,7 @@ const (
 	exitRefused = 3
 	exitMoved   = 4
 	exitMissing = 5
+	exitBroken  = 6
 )
 
 type app struct {
@@ -188,7 +189,12 @@ func (c *call) fail(err error) int {
 	var refused *august.Refused
 	var use usage
 	var breaks []august.Break
+	var unreadable *august.Broken
 	switch {
+	case errors.As(err, new(broken)):
+		code = exitBroken
+	case errors.As(err, &unreadable):
+		code, breaks = exitRefused, unreadable.Breaks
 	case errors.As(err, &use), errors.Is(err, august.ErrInput):
 		code = exitUsage
 	case errors.As(err, new(found)):
@@ -202,7 +208,7 @@ func (c *call) fail(err error) int {
 	case errors.Is(err, august.ErrNoForm), errors.Is(err, august.ErrNoIssue):
 		code = exitMissing
 	}
-	if c.json && !errors.As(err, new(found)) {
+	if c.json && !errors.As(err, new(found)) && !errors.As(err, new(broken)) {
 		c.print(map[string]any{"error": err.Error(), "exit": code, "breaks": breaks})
 	}
 	fmt.Fprintf(c.err, "august %s: %v\n", c.verb.name, err)
@@ -229,9 +235,33 @@ func (c *call) told(ctx context.Context, ref string, err error) error {
 	}
 	if c.json {
 		c.print(c.desk.Spec.EncodeView(v))
-		return nil
+	} else {
+		fmt.Fprintln(c.out, line(v))
 	}
-	fmt.Fprintln(c.out, line(v))
+	return c.whole(v)
+}
+
+type broken int
+
+func (n broken) Error() string {
+	return fmt.Sprintf("done; breaks of the spec, named above with issue and field: %d", int(n))
+}
+
+func (c *call) whole(views ...august.View) error {
+	told := map[august.Break]bool{}
+	for _, v := range views {
+		for _, one := range append([]august.View{v}, v.Children...) {
+			for _, b := range one.Broken {
+				if !told[b] {
+					fmt.Fprintf(c.err, "broken: %s  %s  %s\n", one.Ref, b.Rule, b.Say)
+				}
+				told[b] = true
+			}
+		}
+	}
+	if len(told) > 0 {
+		return broken(len(told))
+	}
 	return nil
 }
 
@@ -290,6 +320,9 @@ func line(v august.View) string {
 	if offered, _ := v.Issue["offered"].(map[string]any); offered != nil {
 		what, _ := offered["value"].(string)
 		out = append(out, fmt.Sprintf("to be read: %v %s", offered["kind"], what))
+	}
+	if len(v.Broken) > 0 {
+		out = append(out, "BREAKS THE SPEC")
 	}
 	if v.CopyOf != "" {
 		out = append(out, "A COPY of "+v.CopyOf)

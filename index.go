@@ -112,22 +112,32 @@ func (d *Desk) index(ctx context.Context, index, owner string, forms []string, w
 				continue
 			}
 			b, err := d.fetch(ctx, form, boards)
+			if errors.Is(err, ErrNoForm) {
+				maps.DeleteFunc(next, func(_ string, entry any) bool { return asObject(entry)["form"] == form })
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+			copied, loose, err := d.isCopy(ctx, form, b.Keys, boards)
 			if err != nil {
 				return nil, err
-			}
-			if copied, err := d.isCopy(ctx, form, b.Keys, boards); err != nil {
-				return nil, err
-			} else if copied {
+			} else if copied && !loose {
 				continue
 			}
-			for id, body := range d.issuesOn(b.Keys) {
-				if asObject(body["owner"])["form"] == owner {
-					next[id] = d.entry(ctx, form, id, b.Keys, body, asObject(old[id]), now)
+			for id, one := range d.entries(ctx, form, b.Keys, old, loose, now) {
+				if one.owner == owner || one.owner == "" {
+					next[id] = one.entry
 				}
 			}
-			for id, child := range asObject(asObject(b.Keys[d.Spec.FormKey])["children"]) {
-				if to := text(asObject(child)["form"]); to != "" && next[id] == nil && !whole {
+			children := asObject(asObject(b.Keys[d.Spec.FormKey])["children"])
+			for id, child := range children {
+				if to := text(asObject(child)["form"]); formShape.MatchString(to) && !whole && (next[id] == nil || asObject(next[id])["broken"] != nil) {
 					look = append(look, to)
+				}
+			}
+			for id, entry := range old {
+				if up, _, _ := strings.Cut(text(asObject(entry)["parent"]), "#"); up == form && children[id] == nil && !whole {
+					look = append(look, text(asObject(entry)["form"]))
 				}
 			}
 		}
@@ -150,24 +160,26 @@ func (d *Desk) index(ctx context.Context, index, owner string, forms []string, w
 	return nil, fmt.Errorf("%w, %d times in a row", ErrMoved, tries)
 }
 
-func (d *Desk) isCopy(ctx context.Context, form string, keys object, boards map[string]Board) (bool, error) {
+func (d *Desk) isCopy(ctx context.Context, form string, keys object, boards map[string]Board) (copied, loose bool, err error) {
 	parent := text(asObject(keys[d.Spec.FormKey])["parent"])
 	up, _, _ := strings.Cut(parent, "#")
-	if parent == "" {
-		return false, nil
+	if !refShape.MatchString(parent) {
+		return false, false, nil
 	}
 	above, seen := boards[up]
 	if !seen {
-		var err error
 		if above, err = d.forms().Read(ctx, up); errors.Is(err, ErrNoForm) {
-			return false, nil
+			return false, false, nil
 		} else if err != nil {
-			return false, err
+			return false, false, err
 		}
 	}
 	c := d.Spec.examine(World{form: keys, up: above.Keys}, nil)
-	copied, _ := c.isCopy(c.nodes[form+"#"+text(asObject(keys[d.Spec.FormKey])["id"])])
-	return copied, nil
+	id := text(asObject(keys[d.Spec.FormKey])["id"])
+	copied, _ = c.isCopy(c.nodes[form+"#"+id])
+	there := asObject(asObject(asObject(above.Keys[d.Spec.FormKey])["children"])[id])
+	pointsNowhere := there["form"] != nil && !formShape.MatchString(text(there["form"]))
+	return copied, copied && (there == nil || there[strange] != nil || pointsNowhere), nil
 }
 
 func differing(old, next object, over func(any) bool) []string {
@@ -194,7 +206,7 @@ func (d *Desk) expire(issues object, now time.Time) {
 	maps.DeleteFunc(issues, func(_ string, entry any) bool { return d.isOver(entry, now) })
 }
 
-func (d *Desk) entry(ctx context.Context, form, id string, keys, body, old object, now time.Time) object {
+func (d *Desk) entry(form, id string, keys, body, old object, closedAt func() time.Time) object {
 	root := asObject(keys[d.Spec.FormKey])
 	claim, closing := asObject(body["claim"]), asObject(body["close"])
 	out := object{"form": form, "asked_at": asObject(body["asked"])["at"]}
@@ -225,18 +237,14 @@ func (d *Desk) entry(ctx context.Context, form, id string, keys, body, old objec
 	if closing != nil {
 		out["closed_at"] = old["closed_at"]
 		if old["closed_at"] == nil {
-			out["closed_at"] = d.closedAt(ctx, form, id, now).Format(time.RFC3339)
+			out["closed_at"] = closedAt().Format(time.RFC3339)
 		}
 	}
 	maps.DeleteFunc(out, func(_ string, value any) bool { return value == nil })
 	return out
 }
 
-func (d *Desk) closedAt(ctx context.Context, form, id string, now time.Time) time.Time {
-	log, err := d.forms().History(ctx, form)
-	if err != nil {
-		return now
-	}
+func (d *Desk) closedAt(log []Writing, id string, now time.Time) time.Time {
 	at := now
 	for i := len(log) - 1; i >= 0 && d.issuesOn(log[i].Keys)[id]["state"] == "closed"; i-- {
 		at = log[i].At
@@ -341,18 +349,18 @@ func (d *Desk) fleet(ctx context.Context, posts []Post, boards map[string]Board)
 		index, err := d.pointer(ctx, p.Form)
 		if err != nil || index == "" {
 			if err != nil {
-				notes = append(notes, Break{"index_behind", p.Form, err.Error()})
+				notes = append(notes, Break{Rule: "index_behind", At: p.Form, Say: err.Error()})
 			}
 			continue
 		}
 		pointed[index] = true
 		differs, err := d.index(ctx, index, p.Form, nil, true, false)
 		if err != nil {
-			notes = append(notes, Break{"index_behind", index, err.Error()})
+			notes = append(notes, Break{Rule: "index_behind", At: index, Say: err.Error()})
 			continue
 		}
 		if len(differs) > 0 {
-			notes = append(notes, Break{"index_behind", index, fmt.Sprintf("%s: %s", p.Name, strings.Join(differs, " "))})
+			notes = append(notes, Break{Rule: "index_behind", At: index, Say: fmt.Sprintf("%s: %s", p.Name, strings.Join(differs, " "))})
 		}
 		b, err := d.forms().Read(ctx, index)
 		if err != nil {
@@ -366,7 +374,7 @@ func (d *Desk) fleet(ctx context.Context, posts []Post, boards map[string]Board)
 	}
 	for _, l := range indexes {
 		if !pointed[l.Form] {
-			notes = append(notes, Break{"second_index", l.Form, l.Name + ": its role does not point to it"})
+			notes = append(notes, Break{Rule: "second_index", At: l.Form, Say: l.Name + ": its role does not point to it"})
 		}
 	}
 	texts, err := d.forms().Named(ctx, namedAs+"text")
@@ -381,7 +389,7 @@ func (d *Desk) fleet(ctx context.Context, posts []Post, boards map[string]Board)
 	}
 	for _, l := range texts {
 		if !used[l.Form] {
-			notes = append(notes, Break{"loose_text", l.Form, "no issue names this text"})
+			notes = append(notes, Break{Rule: "loose_text", At: l.Form, Say: "no issue names this text"})
 		}
 	}
 	return notes, breaks, nil

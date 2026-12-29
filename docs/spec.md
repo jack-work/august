@@ -17,10 +17,11 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 - **Long texts** live on a form of their own, written once, named with length and sha256. Not in a file beside it: the text then stands wherever its issue stands, under the same rights, and needs no commit.
 - **Who a party is.** Seats change hands. A role is written with its name and the id of its form; the id decides, for figaro lets two roles bear one name. One who is written down with a role stands for the role: whoever holds it now may do what he could, and he himself no longer. One without a role stands for that figaro alone; what such a figaro asked, the owner may change in its place.
 - **A role that is gone** answers for nothing. The validator names its open issues, and who asked for one, or a person, gives it to another role, with a comment that says why. A role with a new name keeps its issues.
-- **Who acted** is what the CLI wrote: a record and no proof. A figaro can write past the CLI, and a tool can call itself a person. The form's history names the figaro behind each write.
+- **Who acted** is what the CLI wrote: a record and no proof. A figaro can write past the CLI, and a tool can call itself a person. The form's history names the figaro behind each write. What a person wrote by hand is judged by what the form says now, not by the way it came there; only what was erased is named.
 - **A question** is for a person, and its owner is the role that asks. The answer is his words, with the place where he said them; whoever writes it down closes the question.
 - **The index** of a role is a copy for lists, trees and watchers, one entry for each issue. Read it with `august list`, `august index` or by its form; do not study it, for a study shows a figaro only the first bytes of a large value.
 - **An old entry** is carried over once: `carried` names its form, its key and the sha256 of what was read. Its claim keeps its own end. What found no place is printed, and a second run names an entry that has changed there since. One person carries a queue over, one run at a time.
+- **Broken by hand.** An issue that breaks the spec stops no other. Whatever shows it names the issue, the field and what is wrong, on standard error and under `broken` in the JSON, and ends with exit 6. Its entry in the index keeps what stood there before, with `broken` beside it, until the form is right again; its comments are counted all the same.
 - **Checked or not.** The validator names each break by the rule in the last table. What it could not read (a form it was not given) it lists as unread, never as good.
 
 ## The fields of an issue
@@ -188,6 +189,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | entry | `asked_at` | asked.at | always |
 | entry | `closed_at` | when it was closed; it leaves the index some days later | may be |
 | entry | `comments` | how many it has, so that a new one is seen | may be |
+| entry | `broken` | the issue breaks the spec, by rule and field; the entry says what stood there before it broke | may be |
 
 ## What the validator names
 
@@ -200,7 +202,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | `wrong_kind` | a form | a value of the wrong kind |
 | `too_long` | a form | a title, text, item or issue over its limit |
 | `bad_proof` | a form | a proof the result or the type does not accept, or an option nobody offered |
-| `wrong_key` | a form | an inline item stands under another id than its own |
+| `wrong_key` | a form | an inline item stands under another id than its own, or a form bears another name than its issue |
 | `duplicate_id` | a form | two issues carry one id |
 | `carried_twice` | a form | two issues are made from one old entry |
 | `two_in_one` | a form | a form holds more than one of an issue, a long text and an index |

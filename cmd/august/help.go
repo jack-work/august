@@ -22,7 +22,8 @@ An issue is named @form#id, or @form for the issue the form holds.
 august help <command> has the flags and an example. Every command takes --json.
 
 exit: 0 done, 1 failed, 2 used wrongly, 3 the spec does not allow it or breaks were found,
-      4 others kept writing the same form, 5 no such issue
+      4 others kept writing the same form, 5 no such issue,
+      6 done, and an issue it shows breaks the spec: each break is named with its issue and field
 `)
 	return b.String()
 }

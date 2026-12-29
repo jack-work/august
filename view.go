@@ -21,6 +21,7 @@ type View struct {
 	Issue     map[string]any    `json:"issue"`
 	Texts     map[string]string `json:"texts,omitempty"`
 	Children  []View            `json:"children,omitempty"`
+	Broken    []Break           `json:"broken,omitempty"`
 }
 
 type Filter struct {
@@ -43,9 +44,10 @@ func (d *Desk) Show(ctx context.Context, ref string) (View, error) {
 	w := worldOf(boards)
 	_, at, err := d.Spec.locate(w, ref)
 	if err != nil {
-		return View{}, err
+		return View{}, d.unread(w, ref, err)
 	}
 	c, now := d.Spec.examine(w, nil), d.Now().UTC()
+	c.unnamed()
 	v := c.view(c.nodes[at], now)
 	for _, child := range c.childrenOf(c.nodes[at]) {
 		v.Children = append(v.Children, c.view(child, now))
@@ -66,7 +68,7 @@ func (s *Spec) texts(w World) map[string]string {
 
 func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {
 	var out Listing
-	forms, err := d.issues(ctx)
+	forms, listedFor, err := d.known(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -87,18 +89,22 @@ func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {
 			out.Unread = append(out.Unread, form)
 		}
 	}
-	c, now := d.Spec.examine(worldOf(boards), nil), d.Now().UTC()
+	c, now := d.Spec.examine(worldOf(boards), rolesOf(posts)), d.Now().UTC()
+	c.unnamed()
+	views := []View{}
 	for _, ref := range sorted(c.nodes) {
-		v := c.view(c.nodes[ref], now)
-		body := v.Issue
-		if f.Owner != "" && asObject(body["owner"])["form"] != f.Owner ||
-			f.Answerer != "" && body["answerer"] != f.Answerer ||
-			f.Mine && !isMine(holder(body, now), caller) ||
-			f.Standing == "open" && v.Standing == "closed" ||
-			f.Standing != "open" && f.Standing != "all" && f.Standing != v.Standing {
-			continue
+		views = append(views, c.view(c.nodes[ref], now))
+	}
+	for _, form := range sorted(boards) {
+		if asObject(boards[form].Keys[d.Spec.FormKey]) == nil {
+			views = append(views, View{Ref: form, Standing: unreadable, Issue: object{}, Broken: c.breaksAt(form)})
 		}
-		out.Issues = append(out.Issues, v)
+	}
+	for _, v := range views {
+		form, _, _ := strings.Cut(v.Ref, "#")
+		if f.passes(v, listedFor[form], caller, now) {
+			out.Issues = append(out.Issues, v)
+		}
 	}
 	rank := d.Spec.names("priorities")
 	slices.SortStableFunc(out.Issues, func(a, b View) int {
@@ -108,6 +114,23 @@ func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {
 		)
 	})
 	return out, nil
+}
+
+func (f Filter) passes(v View, listedFor string, caller Caller, now time.Time) bool {
+	body := v.Issue
+	doubtful := func(field string) bool {
+		return v.Standing == unreadable && len(body) == 0 || slices.ContainsFunc(v.Broken, func(b Break) bool {
+			return b.Rule != "too_long" && (b.Field == field || strings.HasPrefix(b.Field, field+"."))
+		})
+	}
+	owner := text(asObject(body["owner"])["form"])
+	if f.Owner != "" && doubtful("owner") {
+		owner = cmp.Or(listedFor, f.Owner)
+	}
+	return (f.Owner == "" || owner == f.Owner) &&
+		(f.Answerer == "" || body["answerer"] == f.Answerer || doubtful("answerer")) &&
+		(!f.Mine || isMine(holder(body, now), caller) || doubtful("claim")) &&
+		(f.Standing == "all" || v.Standing == unreadable || f.Standing == v.Standing || f.Standing == "open" && v.Standing != "closed")
 }
 
 func isMine(by object, caller Caller) bool {
@@ -228,11 +251,12 @@ func (d *Desk) first(ctx context.Context, form string) (object, error) {
 }
 
 func (d *Desk) judgesPast(rule string, is Writing) bool {
+	if is.By.Figaro == "" && rule != "erased" {
+		return false
+	}
 	switch rule {
 	case "must_wait":
 		return false
-	case "wrong_name", "wrong_party":
-		return is.By.Figaro != ""
 	case "claim_term":
 		return !is.At.IsZero()
 	}
@@ -240,18 +264,58 @@ func (d *Desk) judgesPast(rule string, is Writing) bool {
 }
 
 func (d *Desk) issues(ctx context.Context) ([]string, error) {
-	listed, err := d.forms().Named(ctx, namedAs)
-	var out []string
-	for _, l := range listed {
-		if idShape.MatchString(strings.TrimPrefix(l.Name, namedAs)) {
-			out = append(out, l.Form)
-		}
-	}
-	return out, err
+	forms, _, err := d.known(ctx)
+	return forms, err
 }
 
+func (d *Desk) known(ctx context.Context) (forms []string, listedFor map[string]string, err error) {
+	listed, err := d.forms().Named(ctx, namedAs)
+	if err != nil {
+		return nil, nil, err
+	}
+	named := map[string]bool{}
+	for _, l := range listed {
+		if isIssue(l) {
+			forms, named[l.Form] = append(forms, l.Form), true
+		}
+	}
+	listedFor = map[string]string{}
+	for _, l := range listed {
+		if !strings.HasPrefix(l.Name, indexNamed) {
+			continue
+		}
+		b, err := d.forms().Read(ctx, l.Form)
+		if errors.Is(err, ErrNoForm) {
+			continue
+		} else if err != nil {
+			return nil, nil, err
+		}
+		index := asObject(b.Keys[d.Spec.IndexKey])
+		for _, entry := range asObject(index["issues"]) {
+			form := text(asObject(entry)["form"])
+			listedFor[form] = text(asObject(index["owner"])["form"])
+			if named[form] || !formShape.MatchString(form) {
+				continue
+			}
+			named[form] = true
+			if _, err := d.forms().Read(ctx, form); err == nil {
+				forms = append(forms, form)
+			} else if !errors.Is(err, ErrNoForm) {
+				return nil, nil, err
+			}
+		}
+	}
+	slices.Sort(forms)
+	return forms, listedFor, nil
+}
+
+func isIssue(l Listed) bool { return idShape.MatchString(strings.TrimPrefix(l.Name, namedAs)) }
+
 func (c *checker) view(n *node, now time.Time) View {
-	v := View{Ref: n.ref, Standing: standing(n.body, now), Issue: n.body, Urgency: c.urgency(n, now, 0)}
+	v := View{Ref: n.ref, Standing: standing(n.body, now), Issue: n.body, Urgency: c.urgency(n, now, 0), Broken: c.breaksAt(n.ref)}
+	if !slices.Contains(c.spec.names("states"), v.Standing) {
+		v.Standing = unreadable
+	}
 	v.RanOut = n.body["state"] == "claimed" && v.Standing == "new"
 	if copied, instead := c.isCopy(n); copied {
 		v.CopyOf = cmp.Or(instead, "nothing its parent knows")

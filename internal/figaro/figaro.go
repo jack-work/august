@@ -109,7 +109,7 @@ func (f *Forms) Named(ctx context.Context, prefix string) ([]august.Listed, erro
 	var out []august.Listed
 	for _, row := range r.Figaros {
 		if strings.HasPrefix(row.ID, "@") && strings.HasPrefix(row.Name, prefix) {
-			out = append(out, august.Listed{Form: row.ID, Name: row.Name})
+			out = append(out, august.Listed{Form: row.ID, Name: row.Name, Written: row.LastActive})
 		}
 	}
 	slices.SortFunc(out, func(a, b august.Listed) int { return strings.Compare(a.Form, b.Form) })

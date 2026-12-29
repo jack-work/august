@@ -225,4 +225,7 @@ message Entry {
   // How many it has, so that a new one is seen.
   int32 comments = 18;
   Proof offered = 19;
+  // The rules and fields the issue breaks. The entry then says what stood
+  // there before it broke.
+  repeated string broken = 20;
 }

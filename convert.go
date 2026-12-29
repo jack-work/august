@@ -226,7 +226,7 @@ func (d *Desk) carriedAlready(ctx context.Context) (map[string]carriedOver, erro
 			return nil, err
 		}
 		found := out
-		if copied, err := d.isCopy(ctx, form, b.Keys, nil); err != nil {
+		if copied, _, err := d.isCopy(ctx, form, b.Keys, nil); err != nil {
 			return nil, err
 		} else if copied {
 			found = copies
