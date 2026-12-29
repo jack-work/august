@@ -59,11 +59,12 @@ func (s *Spec) Page() string {
 		{"one issue with all it carries, bytes", s.Limits.Issue},
 		{"one blob, bytes", s.Limits.Blob},
 		{"a claim, hours", s.Limits.ClaimHours},
+		{"a closed issue in the index, days", s.Limits.IndexDays},
 	} {
 		row(l.name, fmt.Sprint(l.n))
 	}
 	row = table("The smaller shapes", "shape", "field", "what", "there")
-	for _, shape := range []string{"role", "actor", "asked", "claim", "close", "proof", "praxis", "comment", "pointer", "blob_ref", "blob"} {
+	for _, shape := range []string{"role", "actor", "asked", "claim", "close", "proof", "praxis", "comment", "pointer", "blob_ref", "blob", "carried", "index", "entry"} {
 		for _, f := range s.Shapes[shape] {
 			row(shape, "`"+f.Name+"`", f.Say+s.choices(f), presence(f))
 		}
@@ -74,7 +75,7 @@ func (s *Spec) Page() string {
 		switch c.When {
 		case "change":
 			when = "a change"
-		case "note":
+		case "note", "all":
 			when = "a note"
 		}
 		row("`"+c.Name+"`", when, c.Say)

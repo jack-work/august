@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jack-work/figaro/api/form"
@@ -45,11 +46,11 @@ func (f *Forms) writer() august.Caller {
 	return by
 }
 
-func (f *Forms) Issues(context.Context) ([]string, error) {
-	var out []string
+func (f *Forms) Named(_ context.Context, prefix string) ([]august.Listed, error) {
+	var out []august.Listed
 	for _, id := range f.order {
-		if name, _ := f.last(id).Keys["name"].(string); august.IsIssueName(name) {
-			out = append(out, id)
+		if name, _ := f.last(id).Keys["name"].(string); strings.HasPrefix(name, prefix) {
+			out = append(out, august.Listed{Form: id, Name: name})
 		}
 	}
 	return out, nil

@@ -95,6 +95,10 @@ func (c *checker) form(form string) {
 		c.shape(form, "blob", blob, nil)
 		return
 	}
+	if index, ok := c.world[form][c.spec.IndexKey].(object); ok {
+		c.shape(form, "index", index, nil)
+		return
+	}
 	body, ok := c.world[form][c.spec.FormKey].(object)
 	if !ok {
 		c.add("not_an_issue", form, "neither %s nor %s holds an object", c.spec.FormKey, c.spec.BlobKey)
@@ -265,6 +269,10 @@ func (c *checker) value(at string, f Field, value any, now map[string]string) {
 	case "sha256":
 		if !shaShape.MatchString(text) {
 			wrong("64 hex digits")
+		}
+	case "name":
+		if !refShape.MatchString(text) {
+			wrong("@form#id")
 		}
 	case "ref":
 		if !refShape.MatchString(text) {

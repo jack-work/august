@@ -2,6 +2,8 @@
   "spec": 1,
   "form_key": "august",
   "blob_key": "august_blob",
+  "index_key": "august_index",
+  "pointer_key": "august-index",
   "limits": {
     "title_bytes": 120,
     "text_bytes": 1024,
@@ -9,7 +11,8 @@
     "inline_total_bytes": 16384,
     "issue_bytes": 65536,
     "blob_bytes": 98304,
-    "claim_hours": 24
+    "claim_hours": 24,
+    "index_days": 7
   },
   "types": [
     {"name": "work", "say": "something to be made, changed, found out or decided"},
@@ -71,6 +74,7 @@
       {"name": "blocks", "kind": "bool", "required": true, "only": {"place": ["child", "inline"]}, "change": {"in": ["new", "claimed"], "by": ["asker", "owner", "parent_holder"]}, "say": "true: the parent's work cannot go on before it is closed"},
       {"name": "after", "kind": "list", "of": "ref", "change": {"in": ["new", "claimed"], "by": ["asker", "owner", "holder", "parent_holder"]}, "say": "issues that must be closed before it is claimed; none: side by side"},
       {"name": "not_before", "kind": "time", "change": {"in": ["new", "claimed"], "by": ["asker", "owner"]}, "say": "it is not claimed before this time"},
+      {"name": "carried", "kind": "object", "of": "carried", "say": "the old entry it was made from; only then may another stand as the asker"},
       {"name": "children", "kind": "map", "of": "child", "only": {"place": ["root", "child"]}, "say": "by id: an item written out here, or a pointer to its own form"},
       {"name": "praxis", "kind": "map", "of": "praxis", "only": {"place": ["root", "child"]}, "say": "by id: on what evidence it was broken up, and into what"},
       {"name": "comments", "kind": "map", "of": "comment", "say": "by id: who said what, and when"}
@@ -98,6 +102,34 @@
       {"name": "value", "kind": "text", "required": true, "say": "the commit, path, address, sentence or words"},
       {"name": "where", "kind": "line", "required": true, "only": {"proof": ["answer"]}, "say": "where and when he said it"},
       {"name": "option", "kind": "line", "only": {"proof": ["answer"]}, "say": "the option he chose"}
+    ],
+    "carried": [
+      {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "who carried it over"},
+      {"name": "from", "kind": "line", "required": true, "say": "form and key of the old entry"}
+    ],
+    "index": [
+      {"name": "spec", "kind": "spec", "required": true, "say": "version of this file"},
+      {"name": "owner", "kind": "object", "of": "role", "required": true, "say": "the role whose open issues these are"},
+      {"name": "issues", "kind": "map", "of": "entry", "say": "by id; a copy, the issue is the truth"}
+    ],
+    "entry": [
+      {"name": "form", "kind": "form", "required": true, "say": "where the issue stands"},
+      {"name": "parent", "kind": "name", "say": "the issue it is a child of"},
+      {"name": "children", "kind": "list", "of": "name", "say": "all its children, closed ones and those of other owners too"},
+      {"name": "title", "kind": "line", "required": true, "say": "as in the issue"},
+      {"name": "type", "kind": "enum", "of": "types", "required": true, "say": "as in the issue"},
+      {"name": "state", "kind": "enum", "of": "states", "required": true, "say": "as in the issue; a claim that ran out still says claimed"},
+      {"name": "holder", "kind": "object", "of": "actor", "say": "claim.by"},
+      {"name": "until", "kind": "time", "say": "claim.until"},
+      {"name": "priority", "kind": "enum", "of": "priorities", "required": true, "say": "as in the issue"},
+      {"name": "blocks", "kind": "bool", "say": "as in the issue"},
+      {"name": "after", "kind": "list", "of": "name", "say": "as in the issue"},
+      {"name": "not_before", "kind": "time", "say": "as in the issue"},
+      {"name": "answerer", "kind": "line", "say": "as in the issue"},
+      {"name": "result", "kind": "enum", "of": "results", "say": "close.result"},
+      {"name": "verdict", "kind": "enum", "of": "verdicts", "say": "as in the issue"},
+      {"name": "asked_at", "kind": "time", "required": true, "say": "asked.at"},
+      {"name": "closed_at", "kind": "time", "say": "when it was closed; it leaves the index some days later"}
     ],
     "praxis": [
       {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "who broke it up"},
@@ -162,11 +194,14 @@
     {"name": "own_review", "say": "a review by the one whose work it reads"},
     {"name": "no_owner", "say": "the owner of an open issue is a form that is no role, or no role any more: nobody answers for it"},
     {"name": "renamed", "when": "note", "say": "no break: the owner's role bears another name now"},
+    {"name": "index_behind", "when": "all", "say": "no break: an index form does not say what the issues say"},
+    {"name": "second_index", "when": "all", "say": "no break: an index form its role does not point to"},
+    {"name": "loose_text", "when": "all", "say": "no break: a long text no issue names"},
     {"name": "cycle", "say": "issues that wait for each other in a ring"},
     {"name": "fixed_field", "when": "change", "say": "a field that never changes, or not in this state, was changed"},
     {"name": "wrong_party", "when": "change", "say": "the one who acted may not do this"},
     {"name": "no_such_step", "when": "change", "say": "no action leads from the old state to the new one"},
-    {"name": "wrong_name", "when": "change", "say": "asked, claim, close, a praxis or a comment names another than the one who acted"},
+    {"name": "wrong_name", "when": "change", "say": "asked, claim, close, carried, a praxis or a comment names another than the one who acted"},
     {"name": "no_evidence", "when": "change", "say": "broken up without a praxis, or a praxis that does not name the children it made"},
     {"name": "erased", "when": "change", "say": "an issue, item or comment was removed, or a comment or a praxis was changed"},
     {"name": "claim_term", "when": "change", "say": "a claim that ends in the past or runs longer than claim_hours"},

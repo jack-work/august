@@ -178,9 +178,12 @@ func (h *fakeHouse) seat(t *testing.T, role, player string) string {
 	return h.forms.Held[len(h.forms.Held)-1].Form
 }
 
-func (h *fakeHouse) twin(_ *testing.T, role, player string) {
+func (h *fakeHouse) twin(t *testing.T, role, player string) {
 	form := fmt.Sprintf("@%030xff", len(h.forms.Held)+1)
 	h.forms.Held = append(h.forms.Held, august.Post{Role: august.Role{Form: form, Name: role}, Holder: players[player]})
+	if err := h.forms.Put(form, map[string]any{"name": role, "target-aria": players[player]}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (h *fakeHouse) end(_ *testing.T, role string) {

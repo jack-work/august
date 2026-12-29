@@ -27,11 +27,19 @@ func open(t *testing.T) (*august.Desk, *fake.Forms, string) {
 	now := func() time.Time { return time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC) }
 	forms := fake.New(now)
 	forms.By = august.Caller{Figaro: strings.Repeat("a", 32)}
-	forms.Held = []august.Post{{Role: august.Role{Form: "@" + strings.Repeat("0", 30) + "f1", Name: "Mill Lead"}, Holder: forms.By.Figaro}}
+	for i, name := range []string{"Mill Lead", "Mill Reader"} {
+		p := august.Post{Role: august.Role{Form: roleForm(i + 1), Name: name}, Holder: strings.Repeat(string("ab"[i]), 32)}
+		forms.Held = append(forms.Held, p)
+		if err := forms.Put(p.Form, map[string]any{"name": name, "target-aria": p.Holder}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	n := 0
 	d := &august.Desk{Spec: s, Forms: forms, Now: now, NewID: func() string { n++; return fmt.Sprintf("%012x", n) }}
 	return d, forms, must(t)(d.New(ctx, august.Order{Title: "The wheel stops", Text: "Done when it turns."}))
 }
+
+func roleForm(n int) string { return fmt.Sprintf("@%030xff", n) }
 
 func must(t *testing.T) func(string, error) string {
 	return func(ref string, err error) string {
@@ -166,7 +174,7 @@ func TestARetryUsesTheFormItHasMade(t *testing.T) {
 		return f.Put(form, map[string]any{"name": b.Keys["name"], "august": b.Keys["august"], "noise": 1})
 	}
 	must(t)(d.New(ctx, august.Order{Parent: ref, Title: "Mend the sieve", Text: "Done when tight.", Own: true}))
-	if all, _ := forms.Issues(ctx); len(all) != 2 {
+	if all, _ := forms.Named(ctx, "august "); len(all) != 2 {
 		t.Errorf("%d issues on forms, want the parent and one child", len(all))
 	}
 }
@@ -185,19 +193,19 @@ func TestAStopBetweenTwoWritesIsFoundAndHealed(t *testing.T) {
 			}
 			forms.Meanwhile = func(*fake.Forms) error { return stop }
 			_, err := act()
-			all, _ := forms.Issues(ctx)
-			if !errors.Is(err, stop) || len(all) != 2 || !strings.Contains(err.Error(), all[1]) {
+			all, _ := forms.Named(ctx, "august ")
+			if !errors.Is(err, stop) || len(all) != 2 || !strings.Contains(err.Error(), all[1].Form) {
 				t.Fatalf("forms %v, err %v; want the new form named", all, err)
 			}
 			forms.Meanwhile = nil
 			if got := rules(t, d); !slices.Contains(got, "lost_link") {
 				t.Errorf("breaks %v, want lost_link", got)
 			}
-			must(t)(d.Repair(ctx, all[1]))
+			must(t)(d.Repair(ctx, all[1].Form))
 			if got := rules(t, d); len(got) > 0 {
 				t.Errorf("breaks %v after the repair", got)
 			}
-			must(t)(d.Repair(ctx, all[1]))
+			must(t)(d.Repair(ctx, all[1].Form))
 		})
 	}
 }

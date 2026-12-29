@@ -10,6 +10,8 @@ Work orders as typed issues on figaro forms. `august` is the one way to make or 
 |---|---|
 | `spec.go`, `check.go`, `change.go` | read the spec, judge a set of forms, judge one change |
 | `desk.go`, `acts.go`, `view.go` | read forms, act on an issue, write it back under its version, list |
+| `index.go` | keep the index form of a role level with its issues |
+| `convert.go` | carry the entries of an old queue over |
 | `internal/figaro` | the forms of a running figaro |
 | `internal/fake` | the same in memory, with figaro's own patches |
 | `cmd/august` | the command |

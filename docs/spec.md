@@ -39,6 +39,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | `blocks` | true: the parent's work cannot go on before it is closed | always with place child or inline | asker, owner, parent_holder; while new or claimed |
 | `after` | issues that must be closed before it is claimed; none: side by side | may be | asker, owner, holder, parent_holder; while new or claimed |
 | `not_before` | it is not claimed before this time | may be | asker, owner; while new or claimed |
+| `carried` | the old entry it was made from; only then may another stand as the asker | may be | never |
 | `children` | by id: an item written out here, or a pointer to its own form | may be, with place root or child | only by: child, praxis, move out |
 | `praxis` | by id: on what evidence it was broken up, and into what | may be, with place root or child | only by: praxis |
 | `comments` | by id: who said what, and when | may be | only by: comment |
@@ -107,6 +108,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | one issue with all it carries, bytes | 65536 |
 | one blob, bytes | 98304 |
 | a claim, hours | 24 |
+| a closed issue in the index, days | 7 |
 
 ## The smaller shapes
 
@@ -143,6 +145,28 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | blob_ref | `bytes` | length of the text | always |
 | blob | `spec` | version of this file | always |
 | blob | `text` | the text, written once | always |
+| carried | `by` | who carried it over | always |
+| carried | `from` | form and key of the old entry | always |
+| index | `spec` | version of this file | always |
+| index | `owner` | the role whose open issues these are | always |
+| index | `issues` | by id; a copy, the issue is the truth | may be |
+| entry | `form` | where the issue stands | always |
+| entry | `parent` | the issue it is a child of | may be |
+| entry | `children` | all its children, closed ones and those of other owners too | may be |
+| entry | `title` | as in the issue | always |
+| entry | `type` | as in the issue: work, review, question | always |
+| entry | `state` | as in the issue; a claim that ran out still says claimed: new, claimed, closed | always |
+| entry | `holder` | claim.by | may be |
+| entry | `until` | claim.until | may be |
+| entry | `priority` | as in the issue: now, next, later | always |
+| entry | `blocks` | as in the issue | may be |
+| entry | `after` | as in the issue | may be |
+| entry | `not_before` | as in the issue | may be |
+| entry | `answerer` | as in the issue | may be |
+| entry | `result` | close.result: done, wont-do, obsolete, superseded | may be |
+| entry | `verdict` | as in the issue: pass, changes | may be |
+| entry | `asked_at` | asked.at | always |
+| entry | `closed_at` | when it was closed; it leaves the index some days later | may be |
 
 ## What the validator names
 
@@ -165,11 +189,14 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | `own_review` | a form | a review by the one whose work it reads |
 | `no_owner` | a form | the owner of an open issue is a form that is no role, or no role any more: nobody answers for it |
 | `renamed` | a note | no break: the owner's role bears another name now |
+| `index_behind` | a note | no break: an index form does not say what the issues say |
+| `second_index` | a note | no break: an index form its role does not point to |
+| `loose_text` | a note | no break: a long text no issue names |
 | `cycle` | a form | issues that wait for each other in a ring |
 | `fixed_field` | a change | a field that never changes, or not in this state, was changed |
 | `wrong_party` | a change | the one who acted may not do this |
 | `no_such_step` | a change | no action leads from the old state to the new one |
-| `wrong_name` | a change | asked, claim, close, a praxis or a comment names another than the one who acted |
+| `wrong_name` | a change | asked, claim, close, carried, a praxis or a comment names another than the one who acted |
 | `no_evidence` | a change | broken up without a praxis, or a praxis that does not name the children it made |
 | `erased` | a change | an issue, item or comment was removed, or a comment or a praxis was changed |
 | `claim_term` | a change | a claim that ends in the past or runs longer than claim_hours |

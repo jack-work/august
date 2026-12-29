@@ -139,6 +139,14 @@ func init() {
 			say:     "Name every break of the spec, in the forms and in their history. Without an issue: all of them.",
 			example: "august validate @form",
 			define:  defineValidate},
+		{name: "index", synopsis: "index [--owner R] [--repair | --make]", writes: true,
+			say:     "Compare the index form of a role with its issues; without --owner, of every role that has one.",
+			example: "august index --owner 'Mill Lead' --repair",
+			define:  defineIndex},
+		{name: "convert", synopsis: "convert --from @form --table FILE [--write]", writes: true,
+			say:     "Show what the entries of an old queue become, and what of them finds no place. Only --write makes the issues; the old entries stay as they are.",
+			example: "august convert --from @form --table names.json",
+			define:  defineConvert},
 		{name: "spec", synopsis: "spec",
 			say:     "Print the spec: fields, states, actions, limits and rules.",
 			example: "august spec",
@@ -229,6 +237,7 @@ func definePraxis(c *call) func(context.Context) error {
 		if err != nil {
 			return err
 		}
+		c.behind()
 		return c.tree(ctx, ref)
 	}
 }
@@ -404,4 +413,76 @@ func defineValidate(c *call) func(context.Context) error {
 
 type found int
 
-func (n found) Error() string { return fmt.Sprintf("%d breaks of the spec", int(n)) }
+func (n found) Error() string { return fmt.Sprintf("%d found", int(n)) }
+
+func defineIndex(c *call) func(context.Context) error {
+	owner := c.flags.String("owner", "", "only of this role")
+	repair := c.flags.Bool("repair", false, "write what the issues say")
+	first := c.flags.Bool("make", false, "make the index form and point the role form to it: only when its queue moves")
+	return func(ctx context.Context) error {
+		if *repair && *first || *first && *owner == "" {
+			return badUse("--make wants --owner and no --repair")
+		}
+		do := august.Compare
+		if *repair {
+			do = august.Rebuild
+		} else if *first {
+			do = august.Make
+		}
+		all, err := c.desk.Index(ctx, *owner, do)
+		if err != nil {
+			return err
+		}
+		if c.json {
+			c.print(all)
+		}
+		behind := 0
+		for _, one := range all {
+			if len(one.Differs) > 0 && !*repair {
+				behind++
+			}
+			if !c.json {
+				fmt.Fprintf(c.out, "%s  %s  %d issues, %d differ %s\n", one.Form, one.Owner.Name, one.Issues, len(one.Differs), strings.Join(one.Differs, " "))
+			}
+		}
+		if behind > 0 {
+			return found(behind)
+		}
+		return nil
+	}
+}
+
+func defineConvert(c *call) func(context.Context) error {
+	from := c.flags.String("from", "", "the form that holds the old queue")
+	file := c.flags.String("table", "", "JSON: roles, states and priorities of the old entries, each with its new name; a person has read it")
+	write := c.flags.Bool("write", false, "make the issues")
+	return func(ctx context.Context) error {
+		if *from == "" || *file == "" {
+			return badUse("--from and --table are needed")
+		}
+		raw, err := c.read(*file, c.in)
+		if err != nil {
+			return err
+		}
+		var table august.Table
+		if err := strict(raw, &table); err != nil {
+			return err
+		}
+		all, err := c.desk.Convert(ctx, *from, table, *write)
+		if err != nil {
+			return err
+		}
+		c.behind()
+		if c.json {
+			c.print(all)
+			return nil
+		}
+		for _, one := range all {
+			fmt.Fprintln(c.out, one)
+			for _, l := range one.Left {
+				fmt.Fprintf(c.out, "    left: %s (%d bytes): %s\n", l.Field, l.Bytes, l.Why)
+			}
+		}
+		return nil
+	}
+}

@@ -124,10 +124,16 @@ func (st *step) birth() {
 		}
 		return
 	}
-	if st.after["state"] != "new" {
+	carried := asObject(st.after["carried"])
+	switch {
+	case carried != nil && st.after["state"] != "closed":
+		st.named("carried", carried["by"])
+	case st.after["state"] != "new":
 		st.add("no_such_step", st.ref, "an issue is born new")
+		fallthrough
+	default:
+		st.named("asked", asObject(st.after["asked"])["by"])
 	}
-	st.named("asked", asObject(st.after["asked"])["by"])
 	st.before = object{}
 	st.kept("comments", "comment")
 	st.kept("praxis", "praxis")

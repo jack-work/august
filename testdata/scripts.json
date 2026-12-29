@@ -121,5 +121,20 @@
     {"as": "lead", "run": ["edit", "@3", "--owner", "$lead"], "exit": 3, "has": ["without_why"]},
     {"as": "lead", "run": ["edit", "@3", "--owner", "$lead", "--comment", "Nobody reads any more."], "has": ["owner Mill Lead"]},
     {"as": "lead", "run": ["validate", "@3"]}
+  ]},
+  {"name": "the index of a role", "steps": [
+    {"as": "lead", "run": ["new", "--title", "The wheel stops", "--text", "Done when it turns."]},
+    {"as": "lead", "run": ["index", "--owner", "Mill Lead"], "exit": 2, "has": ["has no index"]},
+    {"as": "lead", "run": ["index"], "exit": 0},
+    {"as": "lead", "run": ["index", "--owner", "Mill Lead", "--make"], "has": ["Mill Lead", "issues, 0 differ"]},
+    {"as": "lead", "run": ["index", "--owner", "Mill Lead", "--make"], "exit": 2, "has": ["has its index already"]},
+    {"as": "lead", "run": ["claim", "@1"], "not": ["note:"]},
+    {"as": "lead", "run": ["child", "@1", "--title", "Clean", "--text", "Bare."], "not": ["note:"]},
+    {"as": "lead", "run": ["index", "--owner", "Mill Lead"], "has": ["issues, 0 differ"]},
+    {"as": "lead", "run": ["index", "--owner", "Mill Lead", "--repair"], "has": ["issues, 0 differ"]},
+    {"as": "lead", "run": ["index", "--make"], "exit": 2},
+    {"as": "lead", "run": ["convert", "--from", "@1"], "exit": 2, "has": ["--table"]},
+    {"as": "lead", "run": ["convert", "--from", "@1", "--table", "-"], "stdin": "{\"roles\": {}, \"states\": {\"posted\": \"parked\"}, \"priorities\": {}}", "exit": 2, "has": ["parked"]},
+    {"as": "lead", "run": ["convert", "--from", "$lead", "--table", "-"], "stdin": "{\"roles\": {}, \"states\": {}, \"priorities\": {}}"}
   ]}
 ]

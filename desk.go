@@ -26,6 +26,11 @@ type Board struct {
 	Version uint64
 }
 
+type Listed struct {
+	Form string
+	Name string
+}
+
 type Caller struct {
 	Figaro string
 	Person string
@@ -41,7 +46,7 @@ type Forms interface {
 	Read(ctx context.Context, form string) (Board, error)
 	Write(ctx context.Context, form string, from Board, to map[string]any) error
 	Mint(ctx context.Context, keys map[string]any) (string, error)
-	Issues(ctx context.Context) ([]string, error)
+	Named(ctx context.Context, prefix string) ([]Listed, error)
 	Caller(ctx context.Context) (Caller, error)
 	Posts(ctx context.Context) ([]Post, error)
 	History(ctx context.Context, form string) ([]Writing, error)
@@ -65,6 +70,9 @@ type Desk struct {
 	Now   func() time.Time
 	NewID func() string
 	As    string
+
+	Behind []error
+	dry    bool
 }
 
 const (
@@ -135,6 +143,9 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 		if err := secretIn(before, after); err != nil {
 			return "", err
 		}
+		if d.dry {
+			return ref, nil
+		}
 		for _, temp := range minted {
 			keys := renamed(after[temp], born).(object)
 			if !reflect.DeepEqual(bodies[temp], keys) {
@@ -148,6 +159,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 				}
 			}
 		}
+		var touched []string
 		moved := false
 		for _, form := range sorted(before) {
 			keys := renamed(after[form], born).(object)
@@ -165,8 +177,13 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 			if err := d.landed(ctx, form, boards[form].Version, keys); err != nil {
 				return "", leftBehind(err, born)
 			}
+			touched = append(touched, form)
 		}
 		if !moved {
+			for _, temp := range minted {
+				touched = append(touched, born[temp])
+			}
+			d.follow(ctx, before, touched)
 			return renamed(ref, born).(string), nil
 		}
 	}

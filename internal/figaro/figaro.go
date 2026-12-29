@@ -97,7 +97,7 @@ func (f *Forms) Mint(ctx context.Context, keys map[string]any) (string, error) {
 	return r.FormID, nil
 }
 
-func (f *Forms) Issues(ctx context.Context) ([]string, error) {
+func (f *Forms) Named(ctx context.Context, prefix string) ([]august.Listed, error) {
 	a, err := f.dial()
 	if err != nil {
 		return nil, err
@@ -106,13 +106,13 @@ func (f *Forms) Issues(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []august.Listed
 	for _, row := range r.Figaros {
-		if strings.HasPrefix(row.ID, "@") && august.IsIssueName(row.Name) {
-			out = append(out, row.ID)
+		if strings.HasPrefix(row.ID, "@") && strings.HasPrefix(row.Name, prefix) {
+			out = append(out, august.Listed{Form: row.ID, Name: row.Name})
 		}
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, func(a, b august.Listed) int { return strings.Compare(a.Form, b.Form) })
 	return out, nil
 }
 

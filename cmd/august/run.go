@@ -212,6 +212,7 @@ func (c *call) told(ctx context.Context, ref string, err error) error {
 	if err != nil {
 		return err
 	}
+	c.behind()
 	v, err := c.desk.Show(ctx, ref)
 	if err != nil {
 		return fmt.Errorf("it is written, %s, and does not read: %w", ref, err)
@@ -222,6 +223,12 @@ func (c *call) told(ctx context.Context, ref string, err error) error {
 	}
 	fmt.Fprintln(c.out, line(v))
 	return nil
+}
+
+func (c *call) behind() {
+	for _, err := range c.desk.Behind {
+		fmt.Fprintln(c.err, "note: the issue is written,", err)
+	}
 }
 
 type words []string

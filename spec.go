@@ -15,6 +15,8 @@ type Spec struct {
 	Version    int                `json:"spec"`
 	FormKey    string             `json:"form_key"`
 	BlobKey    string             `json:"blob_key"`
+	IndexKey   string             `json:"index_key"`
+	PointerKey string             `json:"pointer_key"`
 	Limits     Limits             `json:"limits"`
 	Types      []Type             `json:"types"`
 	States     []Named            `json:"states"`
@@ -36,6 +38,7 @@ type Limits struct {
 	Issue       int `json:"issue_bytes"`
 	Blob        int `json:"blob_bytes"`
 	ClaimHours  int `json:"claim_hours"`
+	IndexDays   int `json:"index_days"`
 }
 
 type Named struct {

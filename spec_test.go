@@ -70,7 +70,9 @@ func TestCases(t *testing.T) {
 	}
 	var named []string
 	for _, c := range s.Checks {
-		named = append(named, c.Name)
+		if c.When != "all" {
+			named = append(named, c.Name)
+		}
 	}
 	slices.Sort(named)
 	if found := slices.Sorted(maps.Keys(seen)); !slices.Equal(found, named) {

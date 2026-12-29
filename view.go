@@ -60,7 +60,7 @@ func (d *Desk) Show(ctx context.Context, ref string) (View, error) {
 
 func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {
 	var out Listing
-	forms, err := d.Forms.Issues(ctx)
+	forms, err := d.issues(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -114,9 +114,10 @@ func isMine(by object, caller Caller) bool {
 }
 
 func (d *Desk) Validate(ctx context.Context, refs []string) (Report, error) {
-	if len(refs) == 0 {
-		forms, err := d.Forms.Issues(ctx)
-		if err != nil || len(forms) == 0 {
+	all := len(refs) == 0
+	if all {
+		forms, err := d.issues(ctx)
+		if err != nil {
 			return Report{}, err
 		}
 		refs = forms
@@ -137,6 +138,13 @@ func (d *Desk) Validate(ctx context.Context, refs []string) (Report, error) {
 			now.Unread = append(now.Unread, fmt.Sprintf("history of %s: %v", form, err))
 		}
 		now.Breaks = append(now.Breaks, past...)
+	}
+	if all {
+		notes, breaks, err := d.fleet(ctx, posts, boards)
+		if err != nil {
+			return now, err
+		}
+		now.Notes, now.Breaks = append(now.Notes, notes...), append(now.Breaks, breaks...)
 	}
 	return now, nil
 }
@@ -192,9 +200,15 @@ func (d *Desk) judgesPast(rule string, is Writing) bool {
 	return slices.ContainsFunc(d.Spec.Checks, func(c Check) bool { return c.Name == rule && c.When == "change" })
 }
 
-func IsIssueName(name string) bool {
-	id, ok := strings.CutPrefix(name, namedAs)
-	return ok && idShape.MatchString(id)
+func (d *Desk) issues(ctx context.Context) ([]string, error) {
+	listed, err := d.Forms.Named(ctx, namedAs)
+	var out []string
+	for _, l := range listed {
+		if idShape.MatchString(strings.TrimPrefix(l.Name, namedAs)) {
+			out = append(out, l.Form)
+		}
+	}
+	return out, err
 }
 
 func (c *checker) view(n *node, now time.Time) View {

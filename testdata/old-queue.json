@@ -1,0 +1,229 @@
+{
+ "table": {
+  "roles": {
+   "Mill Lead": "Mill Lead",
+   "lead": "Mill Lead",
+   "Old Reader": "Mill Reader"
+  },
+  "states": {
+   "posted": "new",
+   "claimed": "claimed",
+   "blocked": "new",
+   "done": "closed",
+   "cancelled": "closed"
+  },
+  "priorities": {
+   "1": "now",
+   "2": "next",
+   "3": "later",
+   "": "next"
+  }
+ },
+ "entries": [
+  {
+   "key": "bare-stone",
+   "entry": {
+    "kind": "work",
+    "title": "Clean the stones",
+    "state": "posted",
+    "owner": "Mill Lead",
+    "priority": 2,
+    "source": "gluck",
+    "at": "2026-01-02T08:15-05:00",
+    "requested_by": {
+     "role": "Old Reader",
+     "aria": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "body": {
+     "text": "Done when bare."
+    }
+   },
+   "want": {
+    "issue": {
+     "type": "work",
+     "state": "new",
+     "title": "Clean the stones",
+     "text": "Done when bare.",
+     "priority": "next",
+     "asked": {
+      "at": "2026-01-02T13:15:00Z",
+      "for": "gluck",
+      "by": {
+       "role": {
+        "form": "$reader",
+        "name": "Mill Reader"
+       },
+       "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    },
+    "left": []
+   }
+  },
+  {
+   "key": "held-sieve",
+   "entry": {
+    "kind": "work",
+    "title": "Mend the sieve",
+    "state": "claimed",
+    "owner": "lead",
+    "priority": 1,
+    "body": "Done when tight.",
+    "claimed_by": {
+     "role": "lead",
+     "aria": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "at": "2026-01-05T10:00:00Z",
+     "lease_until": "2026-01-09T10:00:00Z"
+    }
+   },
+   "want": {
+    "issue": {
+     "state": "claimed",
+     "priority": "now",
+     "claim": {
+      "until": "2026-01-06T12:00:00Z",
+      "by": {
+       "role": {
+        "form": "$lead",
+        "name": "Mill Lead"
+       },
+       "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     }
+    },
+    "left": []
+   }
+  },
+  {
+   "key": "late-lease",
+   "entry": {
+    "title": "Bring the sacks",
+    "state": "claimed",
+    "owner": "lead",
+    "body": "Ten.",
+    "claimed_by": {
+     "aria": "cccccccccccccccccccccccccccccccc",
+     "lease_until": "2026-01-05T11:00:00Z"
+    }
+   },
+   "want": {
+    "issue": {
+     "state": "new",
+     "priority": "next"
+    },
+    "left": [
+     "claimed_by"
+    ]
+   }
+  },
+  {
+   "key": "made-up",
+   "entry": {
+    "title": "The wheel stops at low water, every day before noon, since the race was dug out in the spring and the gate was set again by the new miller",
+    "state": "blocked",
+    "owner": "Mill Lead",
+    "priority": 3,
+    "next_action": "ask the miller",
+    "king_addition": {
+     "text": "soon"
+    },
+    "parent": "bare-stone",
+    "amendments": [
+     {
+      "note": "later"
+     }
+    ],
+    "links": [
+     "https://example.invalid/x"
+    ]
+   },
+   "want": {
+    "issue": {
+     "state": "new",
+     "priority": "later",
+     "title": "The wheel stops at low water, every day before noon, since the race was dug out in the spring and the gate was set ag...",
+     "text": "The wheel stops at low water, every day before noon, since the race was dug out in the spring and the gate was set again by the new miller"
+    },
+    "left": [
+     "amendments",
+     "king_addition",
+     "links",
+     "next_action",
+     "parent"
+    ]
+   }
+  },
+  {
+   "key": "read-it",
+   "entry": {
+    "kind": "review",
+    "title": "Read the cleaning",
+    "state": "posted",
+    "owner": "Old Reader",
+    "priority": 2,
+    "requested_by": {
+     "aria": "x"
+    },
+    "change": {
+     "repo": "mill/stones",
+     "head": "1111111"
+    }
+   },
+   "want": {
+    "issue": {
+     "type": "review",
+     "subject": "mill/stones 1111111",
+     "text": "Read the cleaning"
+    },
+    "left": [
+     "change",
+     "requested_by"
+    ]
+   }
+  },
+  {
+   "key": "finished",
+   "entry": {
+    "title": "Dig",
+    "state": "done",
+    "owner": "Mill Lead"
+   },
+   "want": {
+    "skipped": "closed there"
+   }
+  },
+  {
+   "key": "odd-state",
+   "entry": {
+    "title": "Dig",
+    "state": "parked",
+    "owner": "Mill Lead"
+   },
+   "want": {
+    "problem": "does not know the state \"parked\""
+   }
+  },
+  {
+   "key": "odd-owner",
+   "entry": {
+    "title": "Dig",
+    "state": "posted",
+    "owner": "The miller's cat"
+   },
+   "want": {
+    "problem": "does not know the role"
+   }
+  },
+  {
+   "key": "no-title",
+   "entry": {
+    "state": "posted",
+    "owner": "Mill Lead",
+    "body": "Something."
+   },
+   "want": {
+    "problem": "wrong_kind"
+   }
+  }
+ ]
+}
