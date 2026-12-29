@@ -19,7 +19,7 @@
           src = self;
           vendorHash = "sha256-o3dRJYliLNFe1j0pzyDJYX3z3+5ZyvovAdeDf82hAYM=";
           env.CGO_ENABLED = 0;
-          subPackages = [ "." "cmd/august" ];
+          subPackages = [ "." "sdk" "cmd/august" ];
           ldflags = [
             "-s"
             "-w"
