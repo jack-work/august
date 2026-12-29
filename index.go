@@ -207,6 +207,9 @@ func (d *Desk) entry(ctx context.Context, form, id string, keys, body, old objec
 	out["holder"], out["until"], out["result"], out["offered"] = claim["by"], claim["until"], closing["result"], body["offered"]
 	var children []any
 	for _, key := range sorted(asObject(body["children"])) {
+		if asObject(asObject(body["children"])[key])["moved"] == true {
+			continue
+		}
 		at := form
 		if to := text(asObject(asObject(body["children"])[key])["form"]); to != "" {
 			at = to

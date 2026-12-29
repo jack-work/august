@@ -184,7 +184,8 @@ func (decoding) child(entry object) (object, func(object) object) {
 	if item := asObject(entry[itemKey]); item != nil && item["form"] == nil && len(entry) == 1 {
 		return item, func(item object) object { return item }
 	}
-	if _, pointer := entry["form"].(string); pointer && len(entry) == 1 {
+	_, signpost := entry["moved"].(bool)
+	if _, pointer := entry["form"].(string); pointer && (len(entry) == 1 || signpost && len(entry) == 2) {
 		return nil, func(object) object { return entry }
 	}
 	return nil, func(object) object { return object{strange: entry} }

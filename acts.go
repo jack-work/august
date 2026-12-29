@@ -468,6 +468,86 @@ func (d *Desk) MoveOut(ctx context.Context, ref string) (string, error) {
 	})
 }
 
+type Moved struct {
+	Ref        string
+	From       string
+	FromIsFree bool
+}
+
+func (d *Desk) Move(ctx context.Context, ref, under string) (Moved, error) {
+	at, err := d.ownForm(ctx, ref)
+	if err != nil {
+		return Moved{}, err
+	}
+	above, err := d.ownForm(ctx, under)
+	if err != nil {
+		return Moved{}, err
+	}
+	var from string
+	form, id, _ := strings.Cut(at, "#")
+	refs := []string{at, above}
+	if log, err := d.forms().History(ctx, form); err == nil {
+		for _, w := range log {
+			if once := text(asObject(w.Keys[d.Spec.FormKey])["parent"]); once != "" && !slices.Contains(refs, once) {
+				refs = append(refs, once)
+			}
+		}
+	}
+	_, err = d.change(ctx, refs, func(dr *draft) (string, error) {
+		body, _, err := dr.Spec.locate(dr.world, at)
+		if err != nil {
+			return "", err
+		}
+		parent, to, err := dr.Spec.locate(dr.world, above)
+		if err != nil {
+			return "", err
+		}
+		if to == at {
+			return "", fmt.Errorf("%w: an issue does not hang under itself", ErrInput)
+		}
+		if parent["state"] == "closed" {
+			return "", fmt.Errorf("%w: %s is closed", ErrInput, to)
+		}
+		next, _, _ := strings.Cut(to, "#")
+		dr.order = []string{next, form}
+		within(parent, "children")[id] = object{"form": form}
+		for _, once := range append(slices.Clone(refs[2:]), text(body["parent"])) {
+			old, _, _ := strings.Cut(once, "#")
+			pointer := asObject(asObject(asObject(dr.world[old][dr.Spec.FormKey])["children"])[id])
+			if once != to && pointer["form"] == form {
+				pointer["moved"] = true
+				dr.order, from = append(dr.order, old), once
+			}
+		}
+		body["parent"] = to
+		if body["blocks"] == nil {
+			body["blocks"] = false
+		}
+		return at, nil
+	})
+	if err != nil || from == "" {
+		return Moved{Ref: at}, err
+	}
+	v, err := d.Show(ctx, from)
+	if err != nil {
+		return Moved{Ref: at, From: from}, fmt.Errorf("it is moved, and %s, where it was, does not read: %w", from, err)
+	}
+	return Moved{at, v.Ref, v.Standing != "closed" && len(v.BlockedBy)+len(v.WaitsFor) == 0}, nil
+}
+
+func (d *Desk) ownForm(ctx context.Context, ref string) (string, error) {
+	at, err := d.MoveOut(ctx, ref)
+	if !errors.Is(err, errOwnForm) {
+		return at, err
+	}
+	boards, err := d.load(ctx, []string{ref}, false)
+	if err != nil {
+		return "", err
+	}
+	_, at, err = d.Spec.locate(worldOf(boards), ref)
+	return at, err
+}
+
 func (d *Desk) Repair(ctx context.Context, ref string) (string, error) {
 	form, _, err := ParseRef(ref)
 	if err != nil {

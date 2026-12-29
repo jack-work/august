@@ -45,6 +45,7 @@ august child '@form#id' --title 'The stones are clean' --text 'Done when the rim
 
 - `--beside` when the work goes on meanwhile. `--owner` when another role does it.
 - An issue that waits for one that exists already: `august edit '@form#id' --after '@other#id'`. It names all of them, not one more.
+- It hangs under the wrong issue: `august move '@form#id' --under '@other#id'`, by its asker or owner. Use the name it prints. Moving a child away that blocks sets the old parent free, and it says so.
 - A day it must not start before: `--not-before 2026-01-06T08:00:00Z`.
 - Several parts at once is a praxis, and it names what was found: `august praxis '@form#id' --evidence log:mill/first-look.log --in-order --item 'title | text' --item 'title | text'`.
 

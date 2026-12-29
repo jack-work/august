@@ -142,6 +142,33 @@ func init() {
 			say:     "Change what the spec lets you change; an empty value takes after, options or not-before away.",
 			example: "august edit @form#id --priority now",
 			define:  defineEdit},
+		{name: "move", synopsis: "move <issue> --under <issue>", writes: true, least: 1, most: 1,
+			say:     "Hang an issue under another one. It keeps its id, its claim and whether it blocks; one that had no parent does not block the new one.\nThe name that is printed is the one to use; old names still lead to it. Stopped in the middle, the same command finishes it.",
+			example: "august move @form#id --under @other#id",
+			define: func(c *call) func(context.Context) error {
+				under := c.flags.String("under", "", "the issue it shall hang under")
+				return func(ctx context.Context) error {
+					if *under == "" {
+						return badUse("--under wants the issue it shall hang under")
+					}
+					m, err := c.desk.Move(ctx, c.args[0], *under)
+					if err != nil {
+						return err
+					}
+					if c.json {
+						return c.toldMoved(ctx, m)
+					}
+					if err := c.told(ctx, m.Ref, nil); err != nil || m.From == "" {
+						return err
+					}
+					free := "which still waits for something"
+					if m.FromIsFree {
+						free = "which waits for nothing now"
+					}
+					fmt.Fprintf(c.out, "it hung under %s, %s\n", m.From, free)
+					return nil
+				}
+			}},
 		{name: "move-out", synopsis: "move-out <item>", writes: true, least: 1, most: 1,
 			say:     "Give an inline item a form of its own. It keeps its id, and its old name still leads to it.",
 			example: "august move-out @form#id",
@@ -186,6 +213,20 @@ func init() {
 				}
 			}},
 	}
+}
+
+func (c *call) toldMoved(ctx context.Context, m august.Moved) error {
+	c.behind()
+	v, err := c.desk.Show(ctx, m.Ref)
+	if err != nil {
+		return fmt.Errorf("it is written, %s, and does not read: %w", m.Ref, err)
+	}
+	c.print(struct {
+		august.View
+		From       string `json:"from,omitempty"`
+		FromIsFree bool   `json:"from_is_free"`
+	}{c.desk.Spec.EncodeView(v), m.From, m.FromIsFree})
+	return nil
 }
 
 func defineNew(c *call) func(context.Context) error {

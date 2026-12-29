@@ -99,6 +99,7 @@ type draft struct {
 	usedID int
 	minted []string
 	firsts World
+	order  []string
 }
 
 func (d *draft) id() string {
@@ -130,7 +131,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 	var ids []string
 	born := map[string]string{}
 	bodies := map[string]object{}
-	var spare []string
+	var spare, touched []string
 	now := d.Now().UTC().Truncate(time.Second)
 	for range tries {
 		boards, err := d.load(ctx, refs, false)
@@ -138,7 +139,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 			return "", err
 		}
 		before := worldOf(boards)
-		ref, after, minted, err := d.allowed(before, acting, posts, now, &ids, edit)
+		ref, after, dr, err := d.allowed(before, acting, posts, now, &ids, edit)
 		if err != nil {
 			return "", err
 		}
@@ -148,7 +149,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 		if d.dry {
 			return ref, nil
 		}
-		for _, temp := range minted {
+		for _, temp := range dr.minted {
 			keys := renamed(after[temp], born).(object)
 			if !reflect.DeepEqual(bodies[temp], keys) {
 				form, err := d.forms().Mint(ctx, keys)
@@ -164,11 +165,10 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 				}
 			}
 		}
-		var touched []string
-		moved := false
-		for _, form := range sorted(before) {
+		moved, written := false, map[string]bool{}
+		for _, form := range append(slices.Clone(dr.order), sorted(before)...) {
 			keys := renamed(after[form], born).(object)
-			if reflect.DeepEqual(before[form], keys) {
+			if written[form] || reflect.DeepEqual(before[form], keys) {
 				continue
 			}
 			err := d.forms().Write(ctx, form, boards[form], keys)
@@ -182,13 +182,14 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 			if err := d.landed(ctx, form, boards[form].Version, keys); err != nil {
 				return "", leftBehind(err, born, spare)
 			}
+			written[form] = true
 			touched = append(touched, form)
 		}
 		if !moved {
-			for _, temp := range minted {
+			for _, temp := range dr.minted {
 				touched = append(touched, born[temp])
 			}
-			d.follow(ctx, before, touched)
+			d.follow(ctx, before, append(touched, dr.order...))
 			d.retireAll(ctx, spare)
 			return renamed(ref, born).(string), nil
 		}
@@ -230,7 +231,7 @@ func leftBehind(err error, born map[string]string, spare []string) error {
 	return fmt.Errorf("%w\nnew forms that nothing may point to: %s (august repair links an issue to its parent)", err, strings.Join(forms, " "))
 }
 
-func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time, ids *[]string, edit func(*draft) (string, error)) (string, World, []string, error) {
+func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time, ids *[]string, edit func(*draft) (string, error)) (string, World, *draft, error) {
 	var refusal *Refused
 	roles := rolesOf(posts)
 	old := d.Spec.Check(before, roles).Breaks
@@ -256,10 +257,10 @@ func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time,
 					changed++
 				}
 			}
-			if changed > 1 {
+			if changed > 1 && dr.order == nil {
 				return "", nil, nil, fmt.Errorf("one action may change one form, not %d", changed)
 			}
-			return ref, after, dr.minted, nil
+			return ref, after, dr, nil
 		}
 		if refusal == nil {
 			refusal = &Refused{fresh}

@@ -7,6 +7,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto), and an issue is stored as protobuf's own JSON: an enum by its name (`NEW`, `WONT_DO`), a long text in a field of its own (`text_blob`), a child as `{"item": ...}` or `{"form": "@..."}`. The command shows and takes the same names in small letters, as the tables below have them. Who may change what, and the limits, stand in `spec.json`. A field that neither knows is refused.
 
 - **Names.** An issue is written `@form#id`. An inline item lives in its parent's `children` under its id. Moved out, it keeps the id, and the old place points to the new form, so an old name still leads to it.
+- **Another parent.** `august move` hangs an issue under another one. Its asker or owner does it, a ring is refused, and so is a closed parent. An inline item gets a form of its own first. The old parent keeps a signpost, `{"form": "@...", "moved": true}`: old names go on leading to the issue, and it counts as a child no more. Three forms are written one after the other, the new parent first, so at every moment it hangs somewhere; after a stop the same command finishes it.
 - **A copy.** A stop in the middle of moving an item out can leave a copy of it. The parent decides which of the two is the issue: nothing is written to the other, a list marks it, and `august repair` links or retires it.
 - **Order.** Children run side by side; `after` names what must be closed first. Every open child keeps its parent from closing. `blocks` says more: the parent's work itself cannot go on.
 - **Worked out, never stored.** Blocked: a child with `blocks` is open. Waiting: something in `after` is open. A blocking child counts as at least as urgent as its parent. A claim that ran out counts as new.
@@ -42,7 +43,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | `close` | result, proof and who closed it | always with state closed | only by: pass, close, answer, take out, reopen |
 | `subject` | what is to be read: a commit, a span, a page | always with type review | asker; while new |
 | `verdict` | what the reviewer found: pass, changes | always with result done, state closed, type review | only by: close, reopen |
-| `parent` | the issue it is a child of; an inline item needs none | may be, with place root or child | never |
+| `parent` | the issue it is a child of; an inline item needs none | may be, with place root or child | only by: move |
 | `blocks` | true: the parent's work cannot go on before it is closed | always with place child or inline | asker, owner, parent_holder; while new or claimed or review |
 | `after` | issues that must be closed before it is claimed; none: side by side | may be | asker, owner, holder, parent_holder; while new or claimed |
 | `not_before` | it is not claimed before this time | may be | asker, owner; while new or claimed |
@@ -88,6 +89,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | comment | new, claimed, review, closed | same | anyone | add one; none is changed or removed |
 | child | new, claimed, review | same | asker, owner, holder | add one plain item or one review |
 | praxis | new, claimed, review | same | asker, owner, holder | break it up into children on the evidence it names; again when new evidence comes |
+| move | new, claimed, review | same | asker, owner | hang it under another issue; the old parent keeps a signpost, so old names still lead to it |
 | move out | new, claimed, review, closed | same | anyone | an inline item gets a form of its own, word for word, and keeps its id; an action that makes it too big for its parent does so first |
 
 ## Who
@@ -155,6 +157,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | comment | `at` | when it was said | always |
 | comment | `text` | what was said | always |
 | pointer | `form` | the form the item lives on | always |
+| pointer | `moved` | true: a signpost; it hangs under another issue now and is no child here | may be |
 | blob_ref | `blob` | the form that holds the text | always |
 | blob_ref | `sha256` | of the text | always |
 | blob_ref | `bytes` | length of the text | always |

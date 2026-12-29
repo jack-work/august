@@ -118,6 +118,9 @@ func (st *step) run() {
 		}
 	}
 	st.handOver()
+	if !reflect.DeepEqual(st.before["parent"], st.after["parent"]) {
+		st.permit("move")
+	}
 	st.kept("comments", "comment")
 	st.kept("praxis", "praxis")
 	st.children()
@@ -324,7 +327,7 @@ func (st *step) addition(old, now object) {
 	var added, made []string
 	form, _, _ := strings.Cut(st.ref, "#")
 	for _, key := range sorted(now) {
-		if child := st.find(form + "#" + key); old[key] == nil && (child == nil || child.body["carried"] == nil) {
+		if child := st.find(form + "#" + key); old[key] == nil && (child == nil || child.body["carried"] == nil) && !st.movedIn(asObject(now[key])) {
 			added = append(added, key)
 		}
 	}
@@ -352,6 +355,16 @@ func (st *step) addition(old, now object) {
 	}
 }
 
+func (st *step) movedIn(pointer object) bool {
+	form := text(pointer["form"])
+	keys, known := st.firsts[form]
+	if !known {
+		keys = st.old[form]
+	}
+	body := asObject(keys[st.spec.FormKey])
+	return body != nil && body["parent"] != st.ref
+}
+
 func (st *step) children() {
 	old, now := asObject(st.before["children"]), asObject(st.after["children"])
 	form, _, _ := strings.Cut(st.ref, "#")
@@ -370,6 +383,7 @@ func (st *step) children() {
 				inner.run()
 			}
 		case reflect.DeepEqual(was, is):
+		case was["form"] != nil && was["form"] == is["form"]:
 		case was["form"] != nil:
 			st.add("erased", st.ref, "the pointer to item %s was changed", key)
 		case is["form"] != nil:

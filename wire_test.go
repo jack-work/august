@@ -41,6 +41,7 @@ func TestWhatIsStoredOtherwise(t *testing.T) {
 		{"a text and a blob at once", "/august/text_blob", map[string]any{"blob": "@00000000000000000000000000000c01"}, "unknown_field"},
 		{"a blob under the name of a text", "/august/text", map[string]any{"blob": "@00000000000000000000000000000c01"}, "unknown_field"},
 		{"a pointer in the wrapping of an item", "/august/children/0000000000e1", map[string]any{"item": map[string]any{"form": "@00000000000000000000000000000b04"}}, "unknown_field"},
+		{"a signpost that says more", "/august/children/0000000000e1", map[string]any{"form": "@00000000000000000000000000000b04", "moved": true, "why": "x"}, "unknown_field"},
 		{"a field of another tool", "/august/next_action", "grease", "unknown_field"},
 	} {
 		t.Run(r.name, func(t *testing.T) {

@@ -101,6 +101,8 @@ message Child {
   Issue item = 1;
   // The form the child lives on.
   string form = 2;
+  // With form: a signpost. It hangs under another issue now.
+  bool moved = 3;
 }
 
 // The form decides which role is meant, the name is for people.

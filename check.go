@@ -59,6 +59,7 @@ type checker struct {
 	roles   Roles
 	nodes   map[string]*node
 	moved   map[string]string
+	signs   map[string]bool
 	report  Report
 	missing map[string]bool
 }
@@ -68,7 +69,7 @@ func (s *Spec) Check(w World, roles Roles) Report {
 }
 
 func (s *Spec) examine(w World, roles Roles) *checker {
-	c := &checker{spec: s, world: w, roles: roles, nodes: map[string]*node{}, moved: map[string]string{}, missing: map[string]bool{}}
+	c := &checker{spec: s, world: w, roles: roles, nodes: map[string]*node{}, moved: map[string]string{}, signs: map[string]bool{}, missing: map[string]bool{}}
 	for _, form := range sorted(w) {
 		c.form(form)
 	}
@@ -138,6 +139,7 @@ func (c *checker) form(form string) {
 		}
 		if to, ok := child["form"].(string); ok {
 			c.moved[at] = to + "#" + key
+			c.signs[at] = child["moved"] == true
 			continue
 		}
 		c.issue(&node{ref: at, body: child, inline: true, parent: n.ref})
@@ -441,7 +443,7 @@ func (c *checker) childrenOf(n *node) []*node {
 		return nil
 	}
 	for _, key := range sorted(asObject(n.body["children"])) {
-		if child := c.find(form + "#" + key); child != nil {
+		if child := c.find(form + "#" + key); child != nil && !c.signs[form+"#"+key] {
 			out = append(out, child)
 		}
 	}
@@ -471,7 +473,7 @@ func (c *checker) links(n *node) {
 	if !n.inline && n.parent != "" {
 		up, _, _ := strings.Cut(n.parent, "#")
 		if found, _ := c.exists(n.parent); found {
-			if asObject(asObject(asObject(c.world[up][c.spec.FormKey])["children"])[id])["form"] != form {
+			if to := asObject(asObject(asObject(c.world[up][c.spec.FormKey])["children"])[id]); to["form"] != form || to["moved"] == true {
 				c.add("lost_link", n.ref, "its parent %s does not point to it", n.parent)
 			}
 		}
@@ -485,7 +487,7 @@ func (c *checker) links(n *node) {
 			c.missing[to] = true
 		} else if !found {
 			c.add("dangling", n.ref, "children: there is no %s", to)
-		} else if c.nodes[to] == nil || c.nodes[to].parent != n.ref {
+		} else if !c.signs[form+"#"+key] && (c.nodes[to] == nil || c.nodes[to].parent != n.ref) {
 			c.add("lost_link", n.ref, "its child %s does not name it as parent", to)
 		}
 	}

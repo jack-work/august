@@ -91,6 +91,24 @@
     {"as": "reader", "run": ["show", "@1"], "has": ["@2#2  review"]},
     {"as": "lead", "run": ["validate", "@1", "@2"]}
   ]},
+  {"name": "an issue goes under another", "steps": [
+    {"as": "lead", "run": ["new", "--title", "Grind", "--text", "Ten sacks."]},
+    {"as": "lead", "run": ["child", "@1", "--title", "Clean the stones", "--text", "Bare."], "has": ["@1#2"]},
+    {"as": "lead", "run": ["new", "--title", "Winter work", "--text", "All of it."]},
+    {"as": "lane", "run": ["move", "@1#2", "--under", "@2"], "exit": 3, "has": ["wrong_party"]},
+    {"as": "lead", "run": ["move", "@1#2"], "exit": 2, "has": ["--under"]},
+    {"as": "lead", "run": ["move", "@1#2", "--under", "@2"], "has": ["@3#2", "Clean the stones", "it hung under @1#1, which waits for nothing now"]},
+    {"as": "lead", "run": ["show", "@1#2"], "has": ["@3#2", "parent: @2#3"]},
+    {"as": "lead", "run": ["show", "@1"], "not": ["blocked by", "children"]},
+    {"as": "lead", "run": ["show", "@2"], "has": ["blocked by @3#2", "children"]},
+    {"as": "lead", "run": ["move", "@2", "--under", "@3"], "exit": 3, "has": ["cycle"]},
+    {"as": "lead", "run": ["move", "@2", "--under", "@2"], "exit": 2, "has": ["under itself"]},
+    {"as": "lead", "run": ["move", "@3", "--under", "@1", "--json"], "has": ["\"from\": \"@2#3\"", "\"from_is_free\": true", "\"ref\": \"@3#2\""]},
+    {"as": "lead", "run": ["show", "@1"], "has": ["blocked by @3#2"]},
+    {"as": "lead", "run": ["move", "@2", "--under", "@1"], "not": ["it hung under"]},
+    {"as": "lead", "run": ["show", "@1"], "has": ["blocked by @3#2", "@2#3"], "not": ["blocked by @3#2 @2#3"]},
+    {"as": "lead", "run": ["validate", "@1", "@2", "@3"]}
+  ]},
   {"name": "a question to a person", "steps": [
     {"as": "lead", "run": ["new", "--type", "question", "--title", "Sell the old stone?", "--text", "The buyer waits.", "--answerer", "miller", "--option", "sell", "--option", "keep"]},
     {"as": "lead", "run": ["list", "--answerer", "miller"], "has": ["@1#1", "waits for the answer of miller"]},

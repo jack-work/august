@@ -18,6 +18,7 @@ type (
 	View    = august.View
 	Listing = august.Listing
 	Report  = august.Report
+	Moved   = august.Moved
 	Break   = august.Break
 	Refused = august.Refused
 )
@@ -80,6 +81,10 @@ func (c *Client) Review(ctx context.Context, ref, proof, value, comment string) 
 
 func (c *Client) SendBack(ctx context.Context, ref, why string) (string, error) {
 	return c.desk.SendBack(ctx, ref, why)
+}
+
+func (c *Client) Move(ctx context.Context, ref, under string) (Moved, error) {
+	return c.desk.Move(ctx, ref, under)
 }
 
 func (c *Client) Comment(ctx context.Context, ref, text string) (string, error) {
