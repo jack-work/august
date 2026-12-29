@@ -486,6 +486,10 @@ func defineConvert(c *call) func(context.Context) error {
 				carry++
 			}
 			if c.json {
+				if one.Would != nil {
+					would := c.desk.Spec.EncodeView(*one.Would)
+					one.Would = &would
+				}
 				c.print(one)
 				return
 			}

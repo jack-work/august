@@ -245,6 +245,36 @@ func TestEveryOtherFieldBecomesAComment(t *testing.T) {
 	}
 }
 
+func TestWhatIsCarriedIsStoredInTheShape(t *testing.T) {
+	d, forms, old, from := openQueue(t)
+	old.Table.Read = read(convert(t, d, from, old.Table, false))
+	got := convert(t, d, from, old.Table, true)
+	for key, want := range map[string]map[string]any{
+		"held-sieve": {"type": "WORK", "state": "CLAIMED", "priority": "NOW"},
+		"read-it":    {"type": "REVIEW", "state": "NEW"},
+		"retold":     {"type": "WORK", "state": "NEW"},
+	} {
+		form, _, _ := strings.Cut(got[key].Ref, "#")
+		b, err := forms.Read(ctx, form)
+		if err != nil {
+			t.Fatalf("%s: %v", key, err)
+		}
+		body := b.Keys["august"].(map[string]any)
+		if miss := missing(want, body); miss != "" {
+			t.Errorf("%s: %s", key, miss)
+		}
+		children, _ := body["children"].(map[string]any)
+		if key == "retold" && len(children) != 2 {
+			t.Errorf("%s has %d children, want 2", key, len(children))
+		}
+		for id, child := range children {
+			if item, _ := child.(map[string]any)["item"].(map[string]any); item["state"] != "NEW" {
+				t.Errorf("%s, child %s is stored as %v", key, id, child)
+			}
+		}
+	}
+}
+
 type powerCut struct {
 	*fake.Forms
 	left int
