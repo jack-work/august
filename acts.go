@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -398,25 +399,29 @@ func (d *Desk) MoveOut(ctx context.Context, ref string) (string, error) {
 }
 
 func (d *Desk) Repair(ctx context.Context, ref string) (string, error) {
-	return d.change(ctx, []string{ref}, func(dr *draft) (string, error) {
-		form, _, err := ParseRef(ref)
-		if err != nil {
-			return "", err
-		}
+	form, _, err := ParseRef(ref)
+	if err != nil {
+		return "", err
+	}
+	return d.change(ctx, []string{form}, func(dr *draft) (string, error) {
 		body := asObject(dr.world[form][dr.Spec.FormKey])
 		id := text(body["id"])
 		if body["parent"] == nil {
 			return "", fmt.Errorf("%w: %s names no parent, there is nothing to link", ErrInput, ref)
 		}
-		parent, _, err := dr.Spec.locate(dr.world, text(body["parent"]))
+		parent, at, err := dr.Spec.locate(dr.world, text(body["parent"]))
 		if err != nil {
 			return "", err
 		}
+		first, err := dr.first(ctx, form)
+		if err != nil {
+			return "", fmt.Errorf("what %s was at first does not read, so nobody can say what a repair would lose: %w", form, err)
+		}
+		dr.firsts = World{form: first}
 		children := within(parent, "children")
-		if item := asObject(children[id]); item != nil {
-			if to, ok := item["form"].(string); ok && to != form {
-				return "", fmt.Errorf("the parent points to %s for %s: %s is a copy that nothing needs, say so to its owner", to, id, form)
-			}
+		item := asObject(children[id])
+		if item != nil && item["form"] != form && !reflect.DeepEqual(item, asItem(asObject(first[dr.Spec.FormKey]))) {
+			return "", fmt.Errorf("%s is a copy of %s, which went on since at %s: nothing was changed", form, id, at)
 		}
 		children[id] = object{"form": form}
 		return form + "#" + id, nil

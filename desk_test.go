@@ -278,3 +278,45 @@ func rules(t *testing.T, d *august.Desk) []string {
 	}
 	return out
 }
+
+func moveOutThatStops(t *testing.T) (d *august.Desk, forms *fake.Forms, item, left string) {
+	t.Helper()
+	d, forms, parent := open(t)
+	item = must(t)(d.New(ctx, august.Order{Parent: parent, Title: "Mend the sieve", Text: "Done when tight."}))
+	stop := errors.New("the power went")
+	forms.Meanwhile = func(*fake.Forms) error { return stop }
+	if _, err := d.MoveOut(ctx, item); !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	forms.Meanwhile = nil
+	all, _ := forms.Named(ctx, "august ")
+	return d, forms, item, all[len(all)-1].Form
+}
+
+func TestARepairLosesNothingThatWentOn(t *testing.T) {
+	d, _, item, left := moveOutThatStops(t)
+	must(t)(d.Claim(ctx, item, 0))
+	must(t)(d.Close(ctx, item, august.Closing{Result: "done", Proof: "log", Value: "mill/sieve.log", Comment: "Tight now."}))
+	_, err := d.Repair(ctx, left)
+	got := issue(t, d, item)
+	if got["state"] != "closed" || got["comments"] == nil {
+		t.Fatalf("the item is %v after the repair (%v), want it closed as it was", got["state"], err)
+	}
+}
+
+func TestAPointerOverAnItemThatWentOnIsNamed(t *testing.T) {
+	d, forms, item, left := moveOutThatStops(t)
+	must(t)(d.Comment(ctx, item, "It has two holes."))
+	form, id, _ := strings.Cut(item, "#")
+	b, err := forms.Read(ctx, form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Keys["august"].(map[string]any)["children"].(map[string]any)[id] = map[string]any{"form": left}
+	if err := forms.Put(form, b.Keys); err != nil {
+		t.Fatal(err)
+	}
+	if got := rules(t, d); !slices.Contains(got, "erased") {
+		t.Errorf("breaks %v, want erased", got)
+	}
+}

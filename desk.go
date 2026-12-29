@@ -98,6 +98,7 @@ type draft struct {
 	ids    *[]string
 	usedID int
 	minted []string
+	firsts World
 }
 
 func (d *draft) id() string {
@@ -225,7 +226,7 @@ func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time,
 		}
 		after := copied(dr.world)
 		var fresh []Break
-		for _, b := range d.Spec.CheckChange(before, after, roles, actor, dr.now).Breaks {
+		for _, b := range d.Spec.CheckChange(before, after, roles, dr.firsts, actor, dr.now).Breaks {
 			if !slices.Contains(old, b) {
 				fresh = append(fresh, b)
 			}

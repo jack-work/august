@@ -32,6 +32,7 @@ func (r Role) object() object { return object{"form": r.Form, "name": r.Name} }
 type step struct {
 	*checker
 	old          World
+	firsts       World
 	actor        object
 	now          time.Time
 	before       object
@@ -40,7 +41,7 @@ type step struct {
 	parentHolder object
 }
 
-func (s *Spec) CheckChange(before, after World, roles Roles, actor Actor, now time.Time) Report {
+func (s *Spec) CheckChange(before, after World, roles Roles, firsts World, actor Actor, now time.Time) Report {
 	c := s.examine(after, roles)
 	for _, form := range sorted(before) {
 		if after[form] == nil {
@@ -49,13 +50,13 @@ func (s *Spec) CheckChange(before, after World, roles Roles, actor Actor, now ti
 	}
 	for _, form := range sorted(after) {
 		if !reflect.DeepEqual(before[form], after[form]) {
-			c.changed(before, form, actor, now)
+			c.changed(before, firsts, form, actor, now)
 		}
 	}
 	return c.report
 }
 
-func (c *checker) changed(old World, form string, actor Actor, now time.Time) {
+func (c *checker) changed(old, firsts World, form string, actor Actor, now time.Time) {
 	was, is := asObject(old[form][c.spec.FormKey]), asObject(c.world[form][c.spec.FormKey])
 	blob := old[form][c.spec.BlobKey]
 	switch {
@@ -66,7 +67,7 @@ func (c *checker) changed(old World, form string, actor Actor, now time.Time) {
 	case was != nil && is == nil:
 		c.add("erased", form, "the issue is gone")
 	case is != nil:
-		st := &step{checker: c, old: old, actor: actor.object(), now: now, before: was, after: is, ref: form + "#" + text(is["id"])}
+		st := &step{checker: c, old: old, firsts: firsts, actor: actor.object(), now: now, before: was, after: is, ref: form + "#" + text(is["id"])}
 		if parent := c.find(text(is["parent"])); parent != nil {
 			st.parentHolder = holder(parent.body, now)
 		}
@@ -116,10 +117,7 @@ func (st *step) handOver() {
 
 func (st *step) birth() {
 	if item := st.movedFrom(); item != nil {
-		moved := maps.Clone(st.after)
-		delete(moved, "spec")
-		delete(moved, "parent")
-		if !reflect.DeepEqual(item, moved) {
+		if !reflect.DeepEqual(item, asItem(st.after)) {
 			st.add("no_such_step", st.ref, "an item was changed while it was moved out")
 		}
 		return
@@ -147,6 +145,24 @@ func (st *step) movedFrom() object {
 	if parent["id"] != id || item["form"] != nil {
 		return nil
 	}
+	return item
+}
+
+func (st *step) sameAsItWas(item object, form string) bool {
+	first, known := st.firsts[form]
+	if known && first == nil {
+		return true
+	}
+	if !known {
+		first = st.world[form]
+	}
+	return first == nil || reflect.DeepEqual(item, asItem(asObject(first[st.spec.FormKey])))
+}
+
+func asItem(own object) object {
+	item := maps.Clone(own)
+	delete(item, "spec")
+	delete(item, "parent")
 	return item
 }
 
@@ -300,7 +316,7 @@ func (st *step) children() {
 	}
 	for _, key := range sorted(now) {
 		was, is := asObject(old[key]), asObject(now[key])
-		inner := &step{checker: st.checker, old: st.old, actor: st.actor, now: st.now, before: was, after: is, ref: form + "#" + key, parentHolder: holder(st.after, st.now)}
+		inner := &step{checker: st.checker, old: st.old, firsts: st.firsts, actor: st.actor, now: st.now, before: was, after: is, ref: form + "#" + key, parentHolder: holder(st.after, st.now)}
 		switch {
 		case was == nil:
 			if is["form"] == nil {
@@ -311,6 +327,9 @@ func (st *step) children() {
 			st.add("erased", st.ref, "the pointer to item %s was changed", key)
 		case is["form"] != nil:
 			st.permit("move out")
+			if !st.sameAsItWas(was, text(is["form"])) {
+				st.add("erased", st.ref, "item %s went on after it was copied to %s, and that would be lost", key, is["form"])
+			}
 		default:
 			inner.run()
 		}

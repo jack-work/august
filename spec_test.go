@@ -43,7 +43,7 @@ func TestCases(t *testing.T) {
 			if r.Actor == nil {
 				got = s.Check(after, roles)
 			} else {
-				got = s.CheckChange(before, after, roles, actorOf(r.Actor), now)
+				got = s.CheckChange(before, after, roles, nil, actorOf(r.Actor), now)
 			}
 			rules := []string{}
 			for _, b := range got.Breaks {
