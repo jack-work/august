@@ -1,6 +1,6 @@
 module github.com/jack-work/august
 
-go 1.26
+go 1.25.8
 
 require github.com/jack-work/figaro v0.104.6
 

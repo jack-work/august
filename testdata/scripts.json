@@ -52,6 +52,8 @@
     {"as": "lead", "run": ["praxis", "@1", "--evidence", "reason:The stones are dirty.", "--items", "-"], "has": ["@1#2", "@1#3", "@2#4", "waits for @1#2", "waits for the answer of miller", "blocked by @1#2 @2#4", "owner Mill Reader"], "stdin": "[{\"key\": \"stones\", \"title\": \"Clean the stones\", \"text\": \"Done when bare.\"}, {\"title\": \"Which sieve?\", \"text\": \"There are two.\", \"type\": \"question\", \"answerer\": \"miller\", \"after\": [\"stones\"], \"beside\": true}, {\"title\": \"Bring the sacks\", \"text\": \"Ten.\", \"own\": true, \"owner\": \"Mill Reader\"}]"},
     {"as": "lead", "run": ["praxis", "@1", "--evidence", "reason:Again.", "--items", "-"], "exit": 2, "has": ["Owner2"], "stdin": "[{\"title\":\"a\",\"text\":\"b\",\"Owner2\":\"c\"}]"},
     {"as": "lead", "run": ["praxis", "@1", "--evidence", "commit:mill/race 1111111", "--item", "Dig | Done when deep."], "has": ["blocked by"]},
+    {"as": "lead", "run": ["claim", "@1"]},
+    {"as": "lead", "run": ["praxis", "@1", "--evidence", "log:mill/audit.log", "--item", "Prop the wall | Done when it holds.", "--item", "Line the race | Done when dry."], "has": ["@1#1  claimed", "Prop the wall", "Line the race"]},
     {"as": "lead", "run": ["validate", "@1"]}
   ]},
   {"name": "a question to a person", "steps": [
