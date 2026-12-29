@@ -146,6 +146,9 @@ func (st *step) birth() {
 	switch {
 	case carried != nil && st.after["state"] != "closed":
 		st.named("carried", carried["by"])
+		if st.after["state"] == "claimed" {
+			st.within(asObject(st.after["claim"]), st.spec.Limits.CarriedHours)
+		}
 	case st.after["state"] != "new":
 		st.add("no_such_step", st.ref, "an issue is born new")
 		fallthrough
@@ -236,10 +239,14 @@ func (st *step) move() {
 func (st *step) term() {
 	claim := asObject(st.after["claim"])
 	st.named("claim", claim["by"])
+	st.within(claim, st.spec.Limits.ClaimHours)
+}
+
+func (st *step) within(claim object, hours int) {
 	until, ok := clock(claim["until"])
-	longest := st.now.Add(time.Duration(st.spec.Limits.ClaimHours) * time.Hour)
+	longest := st.now.Add(time.Duration(hours) * time.Hour)
 	if ok && (!until.After(st.now) || until.After(longest)) {
-		st.add("claim_term", st.ref, "until %s, it is %s and a claim runs %d hours at most", claim["until"], st.now.Format(time.RFC3339), st.spec.Limits.ClaimHours)
+		st.add("claim_term", st.ref, "until %s, it is %s and this claim runs %d hours at most", claim["until"], st.now.Format(time.RFC3339), hours)
 	}
 }
 
@@ -296,8 +303,9 @@ func (st *step) kept(field, what string) {
 
 func (st *step) addition(old, now object) {
 	var added, made []string
+	form, _, _ := strings.Cut(st.ref, "#")
 	for _, key := range sorted(now) {
-		if old[key] == nil {
+		if child := st.find(form + "#" + key); old[key] == nil && (child == nil || child.body["carried"] == nil) {
 			added = append(added, key)
 		}
 	}

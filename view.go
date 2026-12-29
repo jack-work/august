@@ -50,13 +50,18 @@ func (d *Desk) Show(ctx context.Context, ref string) (View, error) {
 	for _, child := range c.childrenOf(c.nodes[at]) {
 		v.Children = append(v.Children, c.view(child, now))
 	}
-	v.Texts = map[string]string{}
+	v.Texts = d.Spec.texts(w)
+	return v, nil
+}
+
+func (s *Spec) texts(w World) map[string]string {
+	out := map[string]string{}
 	for form, keys := range w {
-		if said, ok := asObject(keys[d.Spec.BlobKey])["text"].(string); ok {
-			v.Texts[form] = said
+		if said, ok := asObject(keys[s.BlobKey])["text"].(string); ok {
+			out[form] = said
 		}
 	}
-	return v, nil
+	return out
 }
 
 func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {

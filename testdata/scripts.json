@@ -135,7 +135,7 @@
     {"as": "lead", "run": ["index", "--make"], "exit": 2},
     {"as": "lead", "run": ["convert", "--from", "@1"], "exit": 2, "has": ["--table"]},
     {"as": "lead", "run": ["convert", "--from", "@1", "--table", "-"], "stdin": "{\"roles\": {}, \"states\": {\"posted\": \"parked\"}, \"priorities\": {}}", "exit": 2, "has": ["parked"]},
-    {"as": "lead", "run": ["convert", "--from", "$lead", "--table", "-"], "stdin": "{\"roles\": {}, \"states\": {}, \"priorities\": {}}"}
+    {"as": "lead", "run": ["convert", "--from", "$lead", "--table", "-"], "stdin": "{\"roles\": {}, \"states\": {}, \"priorities\": {}}", "exit": 2, "has": ["no entries"]}
   ]},
   {"name": "an error prints no value", "steps": [
     {"as": "lead", "run": ["new", "--title", "The wheel stops", "--text", "Done when it turns."]},

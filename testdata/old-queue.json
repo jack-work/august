@@ -17,7 +17,31 @@
    "2": "next",
    "3": "later",
    "": "next"
-  }
+  },
+  "lanes": [
+   "dddddddddddddddddddddddddddddddd"
+  ],
+  "people": {
+   "miller": "miller",
+   "The miller": "miller"
+  },
+  "text": [
+   "detail",
+   "conditions",
+   "note"
+  ],
+  "comments": [
+   "next_action",
+   "king_addition",
+   "amendments",
+   "note"
+  ],
+  "blockers": [
+   "blocked_on"
+  ],
+  "drop": [
+   "reconciled"
+  ]
  },
  "entries": [
   {
@@ -28,7 +52,7 @@
     "state": "posted",
     "owner": "Mill Lead",
     "priority": 2,
-    "source": "gluck",
+    "source": "miller",
     "at": "2026-01-02T08:15-05:00",
     "requested_by": {
      "role": "Old Reader",
@@ -36,7 +60,10 @@
     },
     "body": {
      "text": "Done when bare."
-    }
+    },
+    "children": [
+     "made-up"
+    ]
    },
    "want": {
     "issue": {
@@ -47,7 +74,7 @@
      "priority": "next",
      "asked": {
       "at": "2026-01-02T13:15:00Z",
-      "for": "gluck",
+      "for": "miller",
       "by": {
        "role": {
         "form": "$reader",
@@ -81,7 +108,7 @@
      "state": "claimed",
      "priority": "now",
      "claim": {
-      "until": "2026-01-06T12:00:00Z",
+      "until": "2026-01-09T10:00:00Z",
       "by": {
        "role": {
         "form": "$lead",
@@ -91,7 +118,9 @@
       }
      }
     },
-    "left": []
+    "left": [
+     "claimed_by.at"
+    ]
    }
   },
   {
@@ -112,7 +141,8 @@
      "priority": "next"
     },
     "left": [
-     "claimed_by"
+     "claimed_by",
+     "state"
     ]
    }
   },
@@ -130,27 +160,78 @@
     "parent": "bare-stone",
     "amendments": [
      {
-      "note": "later"
+      "at": "2026-01-03T09:00:00Z",
+      "by": {
+       "role": "King"
+      },
+      "note": "The upper gate too."
+     },
+     {
+      "at": "2026-01-04T09:00:00Z",
+      "by": "King",
+      "text": "And the race."
      }
     ],
     "links": [
      "https://example.invalid/x"
-    ]
+    ],
+    "kind": "report",
+    "detail": "It stops for an hour.",
+    "conditions": [
+     "before noon",
+     "at low water"
+    ],
+    "note": "Seen from the bridge.",
+    "children": [
+     "finished"
+    ],
+    "requested_by": "The King",
+    "at": "2026-01-02",
+    "state_at": "2026-01-03T08:00:00Z",
+    "eta": null,
+    "blocked_on": "The miller: which gate did he set?",
+    "reconciled": {
+     "at": "x"
+    }
    },
    "want": {
     "issue": {
      "state": "new",
      "priority": "later",
      "title": "The wheel stops at low water, every day before noon, since the race was dug out in the spring and the gate was set ag...",
-     "text": "The wheel stops at low water, every day before noon, since the race was dug out in the spring and the gate was set again by the new miller"
+     "text": "The wheel stops at low water, every day before noon, since the race was dug out in the spring and the gate was set again by the new miller\n\nIt stops for an hour.\n\nconditions:\n- before noon\n- at low water",
+     "asked": {
+      "at": "2026-01-03T08:00:00Z"
+     }
     },
     "left": [
-     "amendments",
-     "king_addition",
+     "at",
+     "children",
+     "kind",
      "links",
-     "next_action",
-     "parent"
-    ]
+     "reconciled",
+     "requested_by",
+     "state",
+     "state_at"
+    ],
+    "comments": [
+     "From the old entry, amendments\nat: 2026-01-03T09:00:00Z\nby: role: King\n\nThe upper gate too.",
+     "From the old entry, amendments\nat: 2026-01-04T09:00:00Z\nby: King\n\nAnd the race.",
+     "From the old entry, king_addition\n\nsoon",
+     "From the old entry, next_action:\n\nask the miller",
+     "From the old entry, note:\n\nSeen from the bridge."
+    ],
+    "children": [
+     {
+      "type": "question",
+      "answerer": "miller",
+      "title": "which gate did he set?",
+      "text": "The miller: which gate did he set?",
+      "blocks": true,
+      "state": "new"
+     }
+    ],
+    "parent": "bare-stone"
    }
   },
   {
@@ -177,7 +258,7 @@
     },
     "left": [
      "change",
-     "requested_by"
+     "requested_by.aria"
     ]
    }
   },
@@ -223,6 +304,211 @@
    },
    "want": {
     "problem": "wrong_kind"
+   }
+  },
+  {
+   "key": "lane-holds",
+   "entry": {
+    "title": "Oil the axle",
+    "state": "claimed",
+    "owner": "$lead",
+    "claimed_by": {
+     "role": "lead",
+     "lease_until": "2026-01-07T12:00:00Z",
+     "aria": "dddddddddddddddddddddddddddddddd"
+    }
+   },
+   "want": {
+    "issue": {
+     "state": "claimed",
+     "claim": {
+      "until": "2026-01-07T12:00:00Z",
+      "by": {
+       "figaro": "dddddddddddddddddddddddddddddddd",
+       "role": null
+      }
+     }
+    },
+    "left": []
+   }
+  },
+  {
+   "key": "old-holder",
+   "entry": {
+    "title": "Oil the gate",
+    "state": "claimed",
+    "owner": "lead",
+    "claimed_by": {
+     "role": "lead",
+     "lease_until": "2026-01-07T12:00:00Z",
+     "aria": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    }
+   },
+   "want": {
+    "issue": {
+     "state": "claimed",
+     "claim": {
+      "by": {
+       "figaro": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+       "role": {
+        "form": "$lead",
+        "name": "Mill Lead"
+       }
+      }
+     }
+    },
+    "left": [
+     "claimed_by"
+    ]
+   }
+  },
+  {
+   "key": "unknown-holder",
+   "entry": {
+    "title": "Oil the lock",
+    "state": "claimed",
+    "owner": {
+     "role": "lead",
+     "desk": "left"
+    },
+    "claimed_by": {
+     "role": "Miller",
+     "lease_until": "2026-01-07T12:00:00Z",
+     "aria": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "branch": "x"
+    }
+   },
+   "want": {
+    "issue": {
+     "state": "claimed",
+     "claim": {
+      "by": {
+       "figaro": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+       "role": null
+      }
+     }
+    },
+    "left": [
+     "claimed_by.branch",
+     "claimed_by.role",
+     "owner.desk"
+    ]
+   }
+  },
+  {
+   "key": "long-lease",
+   "entry": {
+    "title": "Guard the gate",
+    "state": "claimed",
+    "owner": "lead",
+    "claimed_by": {
+     "role": "lead",
+     "lease_until": "2027-01-01T00:00:00Z"
+    }
+   },
+   "want": {
+    "issue": {
+     "claim": {
+      "until": "2026-01-12T12:00:00Z"
+     }
+    },
+    "left": [
+     "claimed_by"
+    ]
+   }
+  },
+  {
+   "key": "no-holder",
+   "entry": {
+    "title": "Guard the door",
+    "state": "claimed",
+    "owner": "lead"
+   },
+   "want": {
+    "issue": {
+     "state": "new"
+    },
+    "left": [
+     "state"
+    ]
+   }
+  },
+  {
+   "key": "only-a-note",
+   "entry": {
+    "title": "Sweep",
+    "state": "posted",
+    "owner": "lead",
+    "note": "The yard too."
+   },
+   "want": {
+    "issue": {
+     "text": "The yard too."
+    },
+    "left": [],
+    "comments": []
+   }
+  },
+  {
+   "key": "elsewhere",
+   "entry": {
+    "title": "Plan",
+    "id": "other",
+    "state": "posted",
+    "owner": "lead",
+    "body": {
+     "uri": "mill/plan"
+    },
+    "priority": 9,
+    "parent": "nowhere"
+   },
+   "want": {
+    "issue": {
+     "text": "Plan",
+     "priority": "next"
+    },
+    "left": [
+     "body",
+     "id",
+     "parent",
+     "priority"
+    ]
+   }
+  },
+  {
+   "key": "waits",
+   "entry": {
+    "title": "Paint",
+    "state": "blocked",
+    "owner": "lead",
+    "blocked_on": "dry weather"
+   },
+   "want": {
+    "issue": {
+     "state": "new"
+    },
+    "left": [
+     "state"
+    ],
+    "children": [
+     {
+      "type": "work",
+      "title": "Wait for: dry weather",
+      "blocks": true
+     }
+    ]
+   }
+  },
+  {
+   "key": "leaky",
+   "entry": {
+    "title": "Lock",
+    "state": "posted",
+    "owner": "lead",
+    "detail": "password: mill4wheel7stone"
+   },
+   "want": {
+    "problem": "in detail"
    }
   }
  ]

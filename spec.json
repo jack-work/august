@@ -12,7 +12,8 @@
     "issue_bytes": 65536,
     "blob_bytes": 98304,
     "claim_hours": 24,
-    "index_days": 7
+    "index_days": 7,
+    "carried_claim_hours": 168
   },
   "types": [
     {"name": "work", "say": "something to be made, changed, found out or decided"},
@@ -105,7 +106,8 @@
     ],
     "carried": [
       {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "who carried it over"},
-      {"name": "from", "kind": "line", "required": true, "say": "form and key of the old entry"}
+      {"name": "from", "kind": "line", "required": true, "say": "form and key of the old entry"},
+      {"name": "sha256", "kind": "sha256", "required": true, "say": "of the old entry as it was read"}
     ],
     "index": [
       {"name": "spec", "kind": "spec", "required": true, "say": "version of this file"},
@@ -186,6 +188,8 @@
     {"name": "bad_proof", "say": "a proof the result or the type does not accept, or an option nobody offered"},
     {"name": "wrong_key", "say": "an inline item stands under another id than its own"},
     {"name": "duplicate_id", "say": "two issues carry one id"},
+    {"name": "carried_twice", "say": "two issues are made from one old entry"},
+    {"name": "two_in_one", "say": "a form holds more than one of an issue, a long text and an index"},
     {"name": "dangling", "say": "a reference to an issue or text that is not there"},
     {"name": "blob_changed", "say": "a blob does not match its length or sha256"},
     {"name": "lost_link", "say": "parent and child do not name each other"},

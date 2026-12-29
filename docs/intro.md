@@ -15,4 +15,6 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 - **A role that is gone** answers for nothing. The validator names its open issues, and who asked for one, or a person, gives it to another role, with a comment that says why. A role with a new name keeps its issues.
 - **Who acted** is what the CLI wrote: a record and no proof. A figaro can write past the CLI, and a tool can call itself a person. The form's history names the figaro behind each write.
 - **A question** is for a person, and its owner is the role that asks. The answer is his words, with the place where he said them; whoever writes it down closes the question.
+- **The index** of a role is a copy for lists, trees and watchers, one entry for each issue. Read it with `august list`, `august index` or by its form; do not study it, for a study shows a figaro only the first bytes of a large value.
+- **An old entry** is carried over once: `carried` names its form, its key and the sha256 of what was read. Its claim keeps its own end. What found no place is printed, and a second run names an entry that has changed there since. One person carries a queue over, one run at a time.
 - **Checked or not.** The validator names each break by the rule in the last table. What it could not read (a form it was not given) it lists as unread, never as good.

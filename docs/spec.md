@@ -15,6 +15,8 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 - **A role that is gone** answers for nothing. The validator names its open issues, and who asked for one, or a person, gives it to another role, with a comment that says why. A role with a new name keeps its issues.
 - **Who acted** is what the CLI wrote: a record and no proof. A figaro can write past the CLI, and a tool can call itself a person. The form's history names the figaro behind each write.
 - **A question** is for a person, and its owner is the role that asks. The answer is his words, with the place where he said them; whoever writes it down closes the question.
+- **The index** of a role is a copy for lists, trees and watchers, one entry for each issue. Read it with `august list`, `august index` or by its form; do not study it, for a study shows a figaro only the first bytes of a large value.
+- **An old entry** is carried over once: `carried` names its form, its key and the sha256 of what was read. Its claim keeps its own end. What found no place is printed, and a second run names an entry that has changed there since. One person carries a queue over, one run at a time.
 - **Checked or not.** The validator names each break by the rule in the last table. What it could not read (a form it was not given) it lists as unread, never as good.
 
 ## The fields of an issue
@@ -109,6 +111,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | one issue with all it carries, bytes | 65536 |
 | one blob, bytes | 98304 |
 | a claim, hours | 24 |
+| a claim carried over from an old entry, hours | 168 |
 | a closed issue in the index, days | 7 |
 
 ## The smaller shapes
@@ -148,6 +151,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | blob | `text` | the text, written once | always |
 | carried | `by` | who carried it over | always |
 | carried | `from` | form and key of the old entry | always |
+| carried | `sha256` | of the old entry as it was read | always |
 | index | `spec` | version of this file | always |
 | index | `owner` | the role whose open issues these are | always |
 | index | `issues` | by id; a copy, the issue is the truth | may be |
@@ -182,6 +186,8 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | `bad_proof` | a form | a proof the result or the type does not accept, or an option nobody offered |
 | `wrong_key` | a form | an inline item stands under another id than its own |
 | `duplicate_id` | a form | two issues carry one id |
+| `carried_twice` | a form | two issues are made from one old entry |
+| `two_in_one` | a form | a form holds more than one of an issue, a long text and an index |
 | `dangling` | a form | a reference to an issue or text that is not there |
 | `blob_changed` | a form | a blob does not match its length or sha256 |
 | `lost_link` | a form | parent and child do not name each other |

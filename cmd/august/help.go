@@ -84,6 +84,9 @@ func page(v august.View) string {
 		fmt.Fprintf(&b, " for %v", who)
 	}
 	b.WriteString("\n")
+	if from := get(i["carried"], "from"); from != nil {
+		fmt.Fprintf(&b, "carried over from %v by %s\n", from, name(i["carried"]))
+	}
 	for _, key := range []string{"parent", "after", "not_before", "subject", "answerer", "options"} {
 		if i[key] != nil {
 			fmt.Fprintf(&b, "%s: %v\n", key, i[key])

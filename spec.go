@@ -31,14 +31,15 @@ type Spec struct {
 }
 
 type Limits struct {
-	Title       int `json:"title_bytes"`
-	Text        int `json:"text_bytes"`
-	Inline      int `json:"inline_bytes"`
-	InlineTotal int `json:"inline_total_bytes"`
-	Issue       int `json:"issue_bytes"`
-	Blob        int `json:"blob_bytes"`
-	ClaimHours  int `json:"claim_hours"`
-	IndexDays   int `json:"index_days"`
+	Title        int `json:"title_bytes"`
+	Text         int `json:"text_bytes"`
+	Inline       int `json:"inline_bytes"`
+	InlineTotal  int `json:"inline_total_bytes"`
+	Issue        int `json:"issue_bytes"`
+	Blob         int `json:"blob_bytes"`
+	ClaimHours   int `json:"claim_hours"`
+	IndexDays    int `json:"index_days"`
+	CarriedHours int `json:"carried_claim_hours"`
 }
 
 type Named struct {

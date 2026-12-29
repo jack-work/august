@@ -37,9 +37,9 @@ type Report struct {
 
 var (
 	idShape   = regexp.MustCompile(`^[0-9a-f]{12}$`)
-	formShape = regexp.MustCompile(`^@[0-9a-f]{32}$`)
+	formShape = regexp.MustCompile(`^@(?:[0-9a-f]{8}|[0-9a-f]{32})$`)
 	ariaShape = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	refShape  = regexp.MustCompile(`^@[0-9a-f]{32}#[0-9a-f]{12}$`)
+	refShape  = regexp.MustCompile(`^@(?:[0-9a-f]{8}|[0-9a-f]{32})#[0-9a-f]{12}$`)
 	likeRef   = regexp.MustCompile(`^[@#0-9a-f]+$`)
 	shaShape  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
@@ -72,7 +72,7 @@ func (s *Spec) examine(w World, roles Roles) *checker {
 	for _, form := range sorted(w) {
 		c.form(form)
 	}
-	seen := map[string]string{}
+	seen, carried := map[string]string{}, map[string]string{}
 	for _, ref := range sorted(c.nodes) {
 		id := c.nodes[ref].ref[strings.IndexByte(ref, '#')+1:]
 		if copied, _ := c.isCopy(c.nodes[ref]); copied && retired(c.nodes[ref].body, id) {
@@ -82,6 +82,12 @@ func (s *Spec) examine(w World, roles Roles) *checker {
 			c.add("duplicate_id", ref, "also the id of %s", first)
 		}
 		seen[id] = ref
+		if from := text(asObject(c.nodes[ref].body["carried"])["from"]); from != "" {
+			if first, ok := carried[from]; ok {
+				c.add("carried_twice", ref, "%s is also %s", from, first)
+			}
+			carried[from] = ref
+		}
 		c.links(c.nodes[ref])
 		c.owner(c.nodes[ref])
 	}
@@ -95,15 +101,24 @@ func (c *checker) add(rule, at, say string, args ...any) {
 }
 
 func (c *checker) form(form string) {
-	if blob, ok := c.world[form][c.spec.BlobKey].(object); ok {
+	body, ok := c.world[form][c.spec.FormKey].(object)
+	held := 0
+	for _, key := range []string{c.spec.FormKey, c.spec.BlobKey, c.spec.IndexKey} {
+		if c.world[form][key] != nil {
+			held++
+		}
+	}
+	if held > 1 {
+		c.add("two_in_one", form, "it holds more than one of %s, %s and %s", c.spec.FormKey, c.spec.BlobKey, c.spec.IndexKey)
+	}
+	if blob, isBlob := c.world[form][c.spec.BlobKey].(object); isBlob && !ok {
 		c.shape(form, "blob", blob, nil)
 		return
 	}
-	if index, ok := c.world[form][c.spec.IndexKey].(object); ok {
+	if index, isIndex := c.world[form][c.spec.IndexKey].(object); isIndex && !ok {
 		c.shape(form, "index", index, nil)
 		return
 	}
-	body, ok := c.world[form][c.spec.FormKey].(object)
 	if !ok {
 		c.add("not_an_issue", form, "neither %s nor %s holds an object", c.spec.FormKey, c.spec.BlobKey)
 		return
@@ -264,7 +279,7 @@ func (c *checker) value(at string, f Field, value any, now map[string]string) {
 		}
 	case "form":
 		if !formShape.MatchString(text) {
-			wrong("@ and 32 hex digits")
+			wrong("@ and 32 hex digits, or the 8 of an old form")
 		}
 	case "aria":
 		if !ariaShape.MatchString(text) {

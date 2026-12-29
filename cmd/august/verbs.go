@@ -144,7 +144,7 @@ func init() {
 			example: "august index --owner 'Mill Lead' --repair",
 			define:  defineIndex},
 		{name: "convert", synopsis: "convert --from @form --table FILE [--write]", writes: true,
-			say:     "Show what the entries of an old queue become, and what of them finds no place. Only --write makes the issues; the old entries stay as they are.",
+			say:     "Show what the entries of an old queue become, and what of them finds no place. Only --write makes the issues; the old entries stay as they are.\n" + tableHelp,
 			example: "august convert --from @form --table names.json",
 			define:  defineConvert},
 		{name: "spec", synopsis: "spec",
@@ -454,7 +454,7 @@ func defineIndex(c *call) func(context.Context) error {
 
 func defineConvert(c *call) func(context.Context) error {
 	from := c.flags.String("from", "", "the form that holds the old queue")
-	file := c.flags.String("table", "", "JSON: roles, states and priorities of the old entries, each with its new name; a person has read it")
+	file := c.flags.String("table", "", "JSON, read by a person: august help convert")
 	write := c.flags.Bool("write", false, "make the issues")
 	return func(ctx context.Context) error {
 		if *from == "" || *file == "" {
@@ -468,21 +468,62 @@ func defineConvert(c *call) func(context.Context) error {
 		if err := strict(raw, &table); err != nil {
 			return err
 		}
-		all, err := c.desk.Convert(ctx, *from, table, *write)
-		if err != nil {
-			return err
-		}
-		c.behind()
-		if c.json {
-			c.print(all)
-			return nil
-		}
-		for _, one := range all {
+		var carry, there, closed, stopped int
+		err = c.desk.Convert(ctx, *from, table, *write, func(one august.Carried) {
+			switch {
+			case one.Problem != "":
+				stopped++
+			case one.There:
+				there++
+			case one.Skipped != "":
+				closed++
+			default:
+				carry++
+			}
+			if c.json {
+				c.print(one)
+				return
+			}
 			fmt.Fprintln(c.out, one)
 			for _, l := range one.Left {
 				fmt.Fprintf(c.out, "    left: %s (%d bytes): %s\n", l.Field, l.Bytes, l.Why)
 			}
+			if one.Would != nil {
+				for _, v := range append([]august.View{*one.Would}, one.Would.Children...) {
+					v.Texts = one.Would.Texts
+					fmt.Fprintln(c.out, "\n    "+strings.ReplaceAll(strings.TrimSpace(page(v)), "\n", "\n    "))
+				}
+				fmt.Fprintln(c.out)
+			}
+		})
+		c.behind()
+		if err != nil {
+			return err
+		}
+		if !c.json {
+			what := "to carry"
+			if *write {
+				what = "carried"
+			}
+			fmt.Fprintf(c.out, "%d %s, %d carried before, %d closed there, %d stopped\n", carry, what, there, closed, stopped)
+		}
+		if stopped > 0 {
+			return found(stopped)
 		}
 		return nil
 	}
 }
+
+const tableHelp = `
+The table is JSON:
+  roles       old name of a role: its name now, or the id of its form
+  lanes       figaros that hold a claim for themselves, not for the role named with it
+  people      old name of a person: his name now; a blocker that begins with "<name>:" is a question to him
+  states      old state: new, claimed or closed; what is closed there is not carried
+  priorities  old priority: now, next or later
+  text        old fields that go into the text, in this order, after body
+  comments    old fields that become comments; one that is under text too is the text only where nothing before it says any
+  blockers    old fields that name what the work waits for: each becomes a child that blocks
+  drop        old fields that stay behind; still listed as left
+  read        entry: the digest the dry run showed (--json). --write carries nothing else
+Each entry is printed when it is done; with --json one object after another. Exit 3: an entry was not carried, or changed since.`

@@ -59,6 +59,7 @@ func (s *Spec) Page() string {
 		{"one issue with all it carries, bytes", s.Limits.Issue},
 		{"one blob, bytes", s.Limits.Blob},
 		{"a claim, hours", s.Limits.ClaimHours},
+		{"a claim carried over from an old entry, hours", s.Limits.CarriedHours},
 		{"a closed issue in the index, days", s.Limits.IndexDays},
 	} {
 		row(l.name, fmt.Sprint(l.n))
