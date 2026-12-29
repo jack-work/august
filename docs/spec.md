@@ -88,7 +88,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | comment | new, claimed, review, closed | same | anyone | add one; none is changed or removed |
 | child | new, claimed, review | same | asker, owner, holder | add one plain item or one review |
 | praxis | new, claimed, review | same | asker, owner, holder | break it up into children on the evidence it names; again when new evidence comes |
-| move out | new, claimed, review, closed | same | asker, owner, holder | an inline item gets a form of its own and keeps its id |
+| move out | new, claimed, review, closed | same | anyone | an inline item gets a form of its own, word for word, and keeps its id; an action that makes it too big for its parent does so first |
 
 ## Who
 

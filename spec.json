@@ -186,7 +186,7 @@
     {"name": "comment", "from": ["new", "claimed", "review", "closed"], "by": ["anyone"], "writes": ["comments"], "say": "add one; none is changed or removed"},
     {"name": "child", "from": ["new", "claimed", "review"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "add one plain item or one review"},
     {"name": "praxis", "from": ["new", "claimed", "review"], "by": ["asker", "owner", "holder"], "writes": ["children", "praxis"], "say": "break it up into children on the evidence it names; again when new evidence comes"},
-    {"name": "move out", "from": ["new", "claimed", "review", "closed"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "an inline item gets a form of its own and keeps its id"}
+    {"name": "move out", "from": ["new", "claimed", "review", "closed"], "by": ["anyone"], "writes": ["children"], "say": "an inline item gets a form of its own, word for word, and keeps its id; an action that makes it too big for its parent does so first"}
   ],
   "checks": [
     {"name": "not_an_issue", "say": "the form holds neither an issue nor a blob"},

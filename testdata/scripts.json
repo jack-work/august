@@ -80,6 +80,17 @@
     {"as": "lane", "run": ["close", "@2", "--result", "done"], "has": ["closed"]},
     {"as": "lane", "run": ["validate", "@2"]}
   ]},
+  {"name": "an item that outgrows its parent", "steps": [
+    {"as": "lead", "run": ["new", "--title", "Grind", "--text", "Ten sacks."]},
+    {"as": "lead", "run": ["child", "@1", "--title", "Clean the stones", "--text", "Bare."], "has": ["@1#2"]},
+    {"as": "lane", "run": ["claim", "@1#2"]},
+    {"as": "reader", "run": ["comment", "@1#2", "--text", "-", "--text-file", "-"], "exit": 2},
+    {"as": "reader", "run": ["comment", "@1#2", "--text-file", "-"], "fill": 160, "has": ["@1#2"]},
+    {"as": "reader", "run": ["comment", "@1#2", "--text-file", "-"], "fill": 165, "has": ["@2#2", "held by"]},
+    {"as": "lane", "run": ["review", "@1#2", "--proof", "commit:mill/stones 1111111"], "has": ["@2#2", "review"]},
+    {"as": "reader", "run": ["show", "@1"], "has": ["@2#2  review"]},
+    {"as": "lead", "run": ["validate", "@1", "@2"]}
+  ]},
   {"name": "a question to a person", "steps": [
     {"as": "lead", "run": ["new", "--type", "question", "--title", "Sell the old stone?", "--text", "The buyer waits.", "--answerer", "miller", "--option", "sell", "--option", "keep"]},
     {"as": "lead", "run": ["list", "--answerer", "miller"], "has": ["@1#1", "waits for the answer of miller"]},

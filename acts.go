@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -253,13 +254,44 @@ func (d *draft) say(body object, said string) {
 }
 
 func (d *Desk) act(ctx context.Context, ref string, others []string, do func(*draft, object) error) (string, error) {
-	return d.change(ctx, append([]string{ref}, others...), func(dr *draft) (string, error) {
+	edit := func(dr *draft) (string, error) {
 		body, at, err := dr.Spec.locate(dr.world, ref)
 		if err != nil {
 			return "", err
 		}
-		return at, do(dr, body)
-	})
+		if err := do(dr, body); err != nil {
+			return "", err
+		}
+		if dr.outgrown(at, body) {
+			return "", errOutgrown
+		}
+		return at, nil
+	}
+	refs := append([]string{ref}, others...)
+	at, err := d.change(ctx, refs, edit)
+	if !errors.Is(err, errOutgrown) {
+		return at, err
+	}
+	if _, err := d.MoveOut(ctx, ref); err != nil && !errors.Is(err, errOwnForm) {
+		return "", err
+	}
+	return d.change(ctx, refs, edit)
+}
+
+var (
+	errOutgrown = errors.New("the item is too big for its parent now")
+	errOwnForm  = fmt.Errorf("%w: it has a form of its own", ErrInput)
+)
+
+func (d *draft) outgrown(at string, body object) bool {
+	form, id, _ := strings.Cut(at, "#")
+	parent := asObject(d.world[form][d.Spec.FormKey])
+	if parent["id"] == id {
+		return false
+	}
+	others := maps.Clone(asObject(parent["children"]))
+	delete(others, id)
+	return !d.fitsInline(others, body)
 }
 
 func (d *Desk) Claim(ctx context.Context, ref string, hours int) (string, error) {
@@ -426,7 +458,7 @@ func (d *Desk) MoveOut(ctx context.Context, ref string) (string, error) {
 		form, id, _ := strings.Cut(at, "#")
 		parent := asObject(dr.world[form][dr.Spec.FormKey])
 		if parent["id"] == id {
-			return "", fmt.Errorf("%w: %s has a form of its own", ErrInput, at)
+			return "", fmt.Errorf("%s: %w", at, errOwnForm)
 		}
 		moved := maps.Clone(body)
 		moved["spec"], moved["parent"] = dr.Spec.Version, form+"#"+text(parent["id"])
