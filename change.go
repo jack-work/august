@@ -230,6 +230,7 @@ func (st *step) move() {
 	case "claim":
 		st.term()
 		st.mayStart()
+		st.readsAnother()
 	case "renew":
 		st.term()
 	case "close", "answer", "take out", "pass":
@@ -237,6 +238,7 @@ func (st *step) move() {
 		st.named("close", closing["by"])
 		if result == "done" {
 			st.childrenRead()
+			st.readsAnother()
 		}
 		var worked any
 		if fits[i].Name == "pass" {
@@ -295,6 +297,21 @@ func (st *step) childrenRead() {
 		if at := form + "#" + key; !st.signs[at] && st.find(at) == nil {
 			st.add("open_child", st.ref, "%s does not read, so nobody knows whether it is closed", st.moved[at])
 		}
+	}
+}
+
+func (st *step) readsAnother() {
+	if st.after["type"] != "review" {
+		return
+	}
+	read := st.find(st.nodes[st.ref].parent)
+	if read == nil {
+		return
+	}
+	by := worker(read.body)
+	role := asObject(by["role"])["form"]
+	if !same(by, st.actor) && slices.ContainsFunc(st.held, func(r Role) bool { return r.Form == role }) {
+		st.add("own_review", st.ref, "you hold the role that works on %s", read.ref)
 	}
 }
 

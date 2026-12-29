@@ -122,6 +122,14 @@
     {"as": "lead", "run": ["show", "@2"], "has": ["parent: @3#3"]},
     {"as": "lead", "run": ["validate", "@1", "@2", "@3"]}
   ]},
+  {"name": "a successor does not read the work of his role", "steps": [
+    {"as": "lead", "run": ["new", "--title", "Grind", "--text", "Ten sacks."]},
+    {"as": "lead", "run": ["claim", "@1"]},
+    {"as": "lead", "run": ["child", "@1", "--type", "review", "--owner", "Mill Reader", "--title", "Read the rim", "--text", "Bare.", "--subject", "mill/rim.log"], "has": ["@1#2"]},
+    {"as": "heir", "run": ["claim", "@1#2"], "exit": 3, "has": ["own_review"], "seat": {"Mill Lead": "heir"}},
+    {"as": "lane", "run": ["claim", "@1#2"], "has": ["held by"]},
+    {"as": "lane", "run": ["close", "@1#2", "--result", "done", "--proof", "log:mill/reading.log", "--verdict", "pass"], "exit": 3, "has": ["own_review"], "seat": {"Mill Lead": "lane"}}
+  ]},
   {"name": "a question to a person", "steps": [
     {"as": "lead", "run": ["new", "--type", "question", "--title", "Sell the old stone?", "--text", "The buyer waits.", "--answerer", "miller", "--option", "sell", "--option", "keep"]},
     {"as": "lead", "run": ["list", "--answerer", "miller"], "has": ["@1#1", "waits for the answer of miller"]},
