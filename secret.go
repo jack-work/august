@@ -23,7 +23,7 @@ var secretShapes = []*regexp.Regexp{
 }
 
 var (
-	saidSecret = regexp.MustCompile(`(?i)\b(?:password|passwd|passphrase|secret|token|api[_-]?key)["']?\s*[:=]\s*["']?([^\s"'<>{}]{12,})`)
+	saidSecret = regexp.MustCompile(`(?i)(?:^|[^a-z])(?:password|passwd|passphrase|secret|token|api[_-]?key)["']?\s*[:=]\s*["']?([^\s"'<>{}]{12,})`)
 	aDigit     = regexp.MustCompile(`[0-9]`)
 	aPlace     = regexp.MustCompile(`^[/~@$.]`)
 )

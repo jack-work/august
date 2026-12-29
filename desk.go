@@ -424,7 +424,11 @@ func (d *Desk) linked(keys object, texts bool) []string {
 func ParseRef(ref string) (form, id string, err error) {
 	form, id, named := strings.Cut(ref, "#")
 	if !formShape.MatchString(form) || named && !idShape.MatchString(id) {
-		return "", "", fmt.Errorf("%w: %q is no issue: want @form#id, or @form for the issue the form holds", ErrInput, ref)
+		shown := "what stands in its place"
+		if len(ref) <= 60 && likeRef.MatchString(ref) {
+			shown = ref
+		}
+		return "", "", fmt.Errorf("%w: %s is no issue: want @form#id, or @form for the issue the form holds", ErrInput, shown)
 	}
 	return form, id, nil
 }

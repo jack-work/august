@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -120,7 +121,7 @@ func (c *call) parse(args []string) error {
 			if errors.Is(err, flag.ErrHelp) {
 				return err
 			}
-			return badUse("%v", err)
+			return badUse("%s", c.flagError(err))
 		}
 		ended := len(args) > c.flags.NArg() && args[len(args)-c.flags.NArg()-1] == "--"
 		args = c.flags.Args()
@@ -137,6 +138,15 @@ func (c *call) parse(args []string) error {
 	return nil
 }
 
+var unknownFlag = regexp.MustCompile(`^flag provided but not defined: (-[a-z-]{1,24})$`)
+
+func (c *call) flagError(err error) string {
+	if m := unknownFlag.FindStringSubmatch(err.Error()); m != nil {
+		return fmt.Sprintf("there is no flag -%s here; august help %s lists them", m[1], c.verb.name)
+	}
+	return fmt.Sprintf("a flag or its value does not read; august help %s lists them", c.verb.name)
+}
+
 func (c *call) dashValue(args []string) error {
 	for i := 0; i+1 < len(args); i++ {
 		name := strings.TrimLeft(args[i], "-")
@@ -151,7 +161,7 @@ func (c *call) dashValue(args []string) error {
 			continue
 		}
 		if len(args[i+1]) > 1 && strings.HasPrefix(args[i+1], "-") {
-			return badUse("--%s wants a value, not %q; write --%s=%s if you mean it", name, args[i+1], name, args[i+1])
+			return badUse("--%s wants a value, and what follows begins with a dash; write --%s=... if that is the value", name, name)
 		}
 		i++
 	}

@@ -40,6 +40,7 @@ var (
 	formShape = regexp.MustCompile(`^@[0-9a-f]{32}$`)
 	ariaShape = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	refShape  = regexp.MustCompile(`^@[0-9a-f]{32}#[0-9a-f]{12}$`)
+	likeRef   = regexp.MustCompile(`^[@#0-9a-f]+$`)
 	shaShape  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
@@ -149,7 +150,7 @@ func (c *checker) issue(n *node) {
 		c.add("bad_proof", n.ref, "%s takes %s, not %s", result, strings.Join(accepted, ", "), kind)
 	}
 	if options, _ := n.body["options"].([]any); proof["option"] != nil && !slices.Contains(options, proof["option"]) {
-		c.add("bad_proof", n.ref, "%v is none of the options", proof["option"])
+		c.add("bad_proof", n.ref, "the option is none of those the question offers")
 	}
 	c.praxis(n)
 }

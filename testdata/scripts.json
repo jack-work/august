@@ -136,5 +136,13 @@
     {"as": "lead", "run": ["convert", "--from", "@1"], "exit": 2, "has": ["--table"]},
     {"as": "lead", "run": ["convert", "--from", "@1", "--table", "-"], "stdin": "{\"roles\": {}, \"states\": {\"posted\": \"parked\"}, \"priorities\": {}}", "exit": 2, "has": ["parked"]},
     {"as": "lead", "run": ["convert", "--from", "$lead", "--table", "-"], "stdin": "{\"roles\": {}, \"states\": {}, \"priorities\": {}}"}
+  ]},
+  {"name": "an error prints no value", "steps": [
+    {"as": "lead", "run": ["new", "--title", "The wheel stops", "--text", "Done when it turns."]},
+    {"as": "lead", "run": ["comment", "@1", "--text", "-----BEGIN MILL KEY-----"], "exit": 2, "has": ["--text"], "not": ["BEGIN"]},
+    {"as": "lead", "run": ["comment", "@1", "-----BEGIN MILL KEY-----"], "exit": 2, "not": ["BEGIN"]},
+    {"as": "lead", "run": ["comment", "--text", "Hello.", "MILL KEY 1234"], "exit": 2, "not": ["KEY"]},
+    {"as": "lead", "run": ["claim", "@1", "--hours", "MILL-KEY-1234"], "exit": 2, "not": ["KEY"]},
+    {"as": "lead", "run": ["claim", "@1", "--priority", "now"], "exit": 2, "has": ["--priority"]}
   ]}
 ]
