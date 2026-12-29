@@ -9,20 +9,25 @@ import (
 )
 
 type Actor struct {
-	Role   string
+	Role   Role
 	Figaro string
 	Person string
 }
 
 func (a Actor) object() object {
 	out := object{}
-	for key, value := range map[string]string{"role": a.Role, "figaro": a.Figaro, "person": a.Person} {
+	for key, value := range map[string]string{"figaro": a.Figaro, "person": a.Person} {
 		if value != "" {
 			out[key] = value
 		}
 	}
+	if a.Role.Form != "" {
+		out["role"] = a.Role.object()
+	}
 	return out
 }
+
+func (r Role) object() object { return object{"form": r.Form, "name": r.Name} }
 
 type step struct {
 	*checker
@@ -35,8 +40,8 @@ type step struct {
 	parentHolder object
 }
 
-func (s *Spec) CheckChange(before, after World, actor Actor, now time.Time) Report {
-	c := s.examine(after)
+func (s *Spec) CheckChange(before, after World, roles Roles, actor Actor, now time.Time) Report {
+	c := s.examine(after, roles)
 	for _, form := range sorted(before) {
 		if after[form] == nil {
 			c.add("erased", form, "the form is gone")
@@ -89,9 +94,24 @@ func (st *step) run() {
 			st.add("wrong_party", st.ref, "%s is changed by %s", f.Name, strings.Join(f.Change.By, ", "))
 		}
 	}
+	st.handOver()
 	st.kept("comments", "comment")
 	st.kept("praxis", "praxis")
 	st.children()
+}
+
+func (st *step) handOver() {
+	if reflect.DeepEqual(st.before["owner"], st.after["owner"]) {
+		return
+	}
+	if !st.gone(asObject(st.before["owner"])) || st.is("owner") {
+		st.permit("hand over")
+		return
+	}
+	st.permit("take in")
+	if !st.saysWhy() {
+		st.add("without_why", st.ref, "say in a comment why it goes to another role")
+	}
 }
 
 func (st *step) birth() {
@@ -166,7 +186,7 @@ func (st *step) move() {
 		st.named("close", asObject(st.after["close"])["by"])
 	case "reopen":
 		if !st.saysWhy() {
-			st.add("reopened_without_why", st.ref, "add a comment in the same write")
+			st.add("without_why", st.ref, "add a comment in the same write")
 		}
 	}
 }
@@ -301,7 +321,9 @@ func (st *step) permit(name string) {
 }
 
 func (st *step) named(what string, by any) {
-	if !reflect.DeepEqual(by, any(st.actor)) {
+	who := asObject(by)
+	if who["figaro"] != st.actor["figaro"] || who["person"] != st.actor["person"] ||
+		asObject(who["role"])["form"] != asObject(st.actor["role"])["form"] {
 		st.add("wrong_name", st.ref, "%s names %v, %v acted", what, by, st.actor)
 	}
 }
@@ -316,9 +338,12 @@ func (st *step) is(party string) bool {
 		return true
 	case "asker":
 		by := asObject(asObject(st.before["asked"])["by"])
-		return answersFor(by, st.actor) || by["role"] == nil && by["person"] == nil && st.is("owner")
+		role := asObject(by["role"])
+		standsIn := role == nil && by["person"] == nil || st.gone(role)
+		return answersFor(by, st.actor) || standsIn && st.is("owner")
 	case "owner":
-		return text(st.actor["role"]) != "" && st.actor["role"] == st.before["owner"]
+		role := asObject(st.actor["role"])["form"]
+		return role != nil && role == asObject(st.before["owner"])["form"]
 	case "holder":
 		return answersFor(holder(st.before, st.now), st.actor)
 	case "parent_holder":
@@ -328,7 +353,10 @@ func (st *step) is(party string) bool {
 }
 
 func answersFor(named, actor object) bool {
-	for _, key := range []string{"role", "person", "figaro"} {
+	if role := asObject(named["role"]); role != nil {
+		return role["form"] != nil && role["form"] == asObject(actor["role"])["form"]
+	}
+	for _, key := range []string{"person", "figaro"} {
 		if want := text(named[key]); want != "" {
 			return want == actor[key]
 		}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,8 @@ type step struct {
 	As    string
 	Later string
 	Seat  map[string]string
+	Twin  map[string]string
+	Gone  string
 	Run   []string
 	Stdin string
 	Fill  int
@@ -35,7 +38,9 @@ type script struct {
 }
 
 type house interface {
-	seat(t *testing.T, role, player string)
+	seat(t *testing.T, role, player string) string
+	twin(t *testing.T, role, player string)
+	end(t *testing.T, role string)
 	enter(t *testing.T, player string) (figaroID string, forms func(person string) august.Forms)
 }
 
@@ -54,7 +59,7 @@ func (m minting) Mint(ctx context.Context, keys map[string]any) (string, error) 
 
 func TestScriptsOnTheFake(t *testing.T) {
 	play(t, func(now func() time.Time) house {
-		return &fakeHouse{forms: fake.New(now), seats: map[string]string{}}
+		return &fakeHouse{forms: fake.New(now)}
 	})
 }
 
@@ -73,16 +78,20 @@ func play(t *testing.T, open func(now func() time.Time) house) {
 			var later time.Duration
 			now := func() time.Time { return base.Add(later) }
 			h := open(now)
-			h.seat(t, "Mill Lead", "lead")
-			h.seat(t, "Mill Reader", "reader")
+			kept := map[string]string{"lead": h.seat(t, "Mill Lead", "lead"), "reader": h.seat(t, "Mill Reader", "reader")}
 			var made []string
-			kept := map[string]string{}
 			ids := 0
 			id := func(n2 int) string { return fmt.Sprintf("%06x%06x", n+1, n2) }
 			said := func(text string) string { return expand(text, made, id, kept, base) }
 			for i, st := range s.Steps {
 				for role, player := range st.Seat {
 					h.seat(t, role, player)
+				}
+				for role, player := range st.Twin {
+					h.twin(t, role, player)
+				}
+				if st.Gone != "" {
+					h.end(t, st.Gone)
 				}
 				later = 0
 				if st.Later != "" {
@@ -151,30 +160,40 @@ func expand(text string, made []string, id func(int) string, kept map[string]str
 	})
 }
 
-type fakeHouse struct {
-	forms *fake.Forms
-	seats map[string]string
-}
+type fakeHouse struct{ forms *fake.Forms }
 
 var players = map[string]string{
 	"lead": strings.Repeat("a", 32), "reader": strings.Repeat("b", 32),
 	"lane": strings.Repeat("c", 32), "heir": strings.Repeat("f", 32),
 }
 
-func (h *fakeHouse) seat(_ *testing.T, role, player string) { h.seats[role] = player }
-
-func (h *fakeHouse) enter(_ *testing.T, player string) (string, func(string) august.Forms) {
-	by := august.Caller{Figaro: players[player]}
-	for role, who := range h.seats {
-		if who == player {
-			by.Roles = append(by.Roles, role)
+func (h *fakeHouse) seat(t *testing.T, role, player string) string {
+	for i, p := range h.forms.Held {
+		if p.Name == role {
+			h.forms.Held[i].Holder = players[player]
+			return p.Form
 		}
 	}
-	return by.Figaro, func(person string) august.Forms {
-		if by.Figaro == "" {
-			by.Person = person
+	h.twin(t, role, player)
+	return h.forms.Held[len(h.forms.Held)-1].Form
+}
+
+func (h *fakeHouse) twin(_ *testing.T, role, player string) {
+	form := fmt.Sprintf("@%030xff", len(h.forms.Held)+1)
+	h.forms.Held = append(h.forms.Held, august.Post{Role: august.Role{Form: form, Name: role}, Holder: players[player]})
+}
+
+func (h *fakeHouse) end(_ *testing.T, role string) {
+	h.forms.Held = slices.DeleteFunc(h.forms.Held, func(p august.Post) bool { return p.Name == role })
+}
+
+func (h *fakeHouse) enter(_ *testing.T, player string) (string, func(string) august.Forms) {
+	id := players[player]
+	return id, func(person string) august.Forms {
+		h.forms.By = august.Caller{Figaro: id}
+		if id == "" {
+			h.forms.By.Person = person
 		}
-		h.forms.By = by
 		return h.forms
 	}
 }

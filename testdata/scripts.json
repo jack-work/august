@@ -6,7 +6,7 @@
     {"as": "lane", "run": ["close", "@1", "--result", "done", "--proof", "reason:It looks fine."], "exit": 3, "has": ["bad_proof"]},
     {"as": "lane", "run": ["close", "@1#1", "--result", "done", "--proof", "log:mill/wheel.log"], "has": ["closed"]},
     {"as": "lane", "run": ["show", "@1", "--json"], "has": ["\"result\": \"done\"", "\"for\": \"miller\""], "not": ["\"claim\":"]},
-    {"as": "lead", "run": ["reopen", "@1"], "exit": 3, "has": ["reopened_without_why"]},
+    {"as": "lead", "run": ["reopen", "@1"], "exit": 3, "has": ["without_why"]},
     {"as": "lane", "run": ["reopen", "@1", "--why", "It stopped again."], "exit": 3, "has": ["wrong_party"]},
     {"as": "lead", "run": ["reopen", "@1", "--why", "It stopped again."], "has": ["@1#1  new"]},
     {"as": "lead", "run": ["show", "@1", "--json"], "has": ["It stopped again."], "not": ["\"close\":", "\"claim\":"]},
@@ -92,7 +92,7 @@
     {"as": "lane", "run": ["claim", "@1"], "has": ["claimed"], "later": "25h"},
     {"as": "lead", "run": ["claim", "@1"], "has": ["held by Mill Lead"], "later": "50h"},
     {"as": "lead", "run": ["claim", "@1", "--hours", "48"], "exit": 3, "has": ["claim_term"], "later": "50h"},
-    {"as": "lead", "run": ["claim", "@1", "--as", "Mill Reader"], "exit": 2, "has": ["you do not hold"]},
+    {"as": "lead", "run": ["claim", "@1", "--as", "Mill Reader"], "exit": 2, "has": ["among the roles you hold"]},
     {"as": "lead", "run": ["claim", "@1", "--person", "miller"], "exit": 2},
     {"as": "lead", "run": ["show", "@99"], "exit": 5},
     {"as": "lead", "run": ["show", "@1#99"], "exit": 5},
@@ -103,5 +103,23 @@
     {"as": "lead", "run": ["praxis", "-h"], "has": ["usage: august praxis", "--evidence"]},
     {"as": "lead", "run": [], "exit": 2, "has": ["praxis"]},
     {"as": "lead", "run": ["show", "@99", "--json"], "exit": 5, "has": ["\"exit\": 5"]}
+  ]},
+  {"name": "a role is its form, not its name", "steps": [
+    {"as": "lead", "run": ["new", "--title", "The wheel stops", "--text", "Done when it turns."], "has": ["owner Mill Lead"]},
+    {"as": "lead", "run": ["claim", "@1"]},
+    {"as": "heir", "run": ["give-up", "@1"], "twin": {"Mill Lead": "heir"}, "exit": 3, "has": ["wrong_party"]},
+    {"as": "reader", "run": ["new", "--title", "The wheel stops", "--text", "Done when it turns.", "--owner", "Mill Lead"], "exit": 2, "has": ["2 roles are named", "type the id"]},
+    {"as": "reader", "run": ["list", "--owner", "Mill Lead"], "exit": 2, "has": ["type the id"]},
+    {"as": "reader", "run": ["new", "--title", "The wheel stops", "--text", "Done when it turns.", "--owner", "$lead"], "has": ["owner Mill Lead"]},
+    {"as": "lead", "run": ["list", "--owner", "$lead"], "has": ["@1#1", "@2#"]},
+    {"as": "reader", "run": ["new", "--title", "The wheel stops", "--text", "Done when it turns.", "--owner", "Mill Ghost"], "exit": 2, "has": ["there is no role"]},
+    {"as": "reader", "run": ["edit", "@2", "--owner", "Mill Reader"], "exit": 3, "has": ["wrong_party"]},
+    {"as": "lead", "run": ["edit", "@2", "--owner", "Mill Reader"], "has": ["owner Mill Reader"]},
+    {"as": "reader", "run": ["validate", "@2"]},
+    {"as": "lead", "run": ["new", "--title", "The wheel stops", "--text", "Done when it turns.", "--owner", "Mill Reader"], "has": ["@3#"]},
+    {"as": "lead", "run": ["validate", "@3"], "gone": "Mill Reader", "exit": 3, "has": ["no_owner"]},
+    {"as": "lead", "run": ["edit", "@3", "--owner", "$lead"], "exit": 3, "has": ["without_why"]},
+    {"as": "lead", "run": ["edit", "@3", "--owner", "$lead", "--comment", "Nobody reads any more."], "has": ["owner Mill Lead"]},
+    {"as": "lead", "run": ["validate", "@3"]}
   ]}
 ]

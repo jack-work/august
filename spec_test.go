@@ -16,7 +16,9 @@ var update = flag.Bool("update", false, "write docs/spec.md")
 
 type row struct {
 	Name  string
-	Actor map[string]string
+	Actor map[string]any
+	Roles Roles
+	Notes []string
 	Given map[string]any
 	Set   map[string]any
 	Want  []string
@@ -33,16 +35,28 @@ func TestCases(t *testing.T) {
 			patch(t, before, r.Given)
 			patch(t, after, r.Given)
 			patch(t, after, r.Set)
+			roles := r.Roles
+			if roles == nil {
+				roles = readJSON[Roles](t, "testdata/roles.json")
+			}
 			var got Report
 			if r.Actor == nil {
-				got = s.Check(after)
+				got = s.Check(after, roles)
 			} else {
-				got = s.CheckChange(before, after, Actor{r.Actor["role"], r.Actor["figaro"], r.Actor["person"]}, now)
+				got = s.CheckChange(before, after, roles, actorOf(r.Actor), now)
 			}
 			rules := []string{}
 			for _, b := range got.Breaks {
 				rules = append(rules, b.Rule)
 				seen[b.Rule] = true
+			}
+			notes := []string{}
+			for _, n := range got.Notes {
+				notes = append(notes, n.Rule)
+				seen[n.Rule] = true
+			}
+			if strings.Join(notes, " ") != strings.Join(r.Notes, " ") {
+				t.Errorf("notes %v, want %v", notes, r.Notes)
 			}
 			slices.Sort(rules)
 			slices.Sort(r.Want)
@@ -64,11 +78,16 @@ func TestCases(t *testing.T) {
 	}
 }
 
+func actorOf(body map[string]any) Actor {
+	role := asObject(body["role"])
+	return Actor{Role{text(role["form"]), text(role["name"])}, text(body["figaro"]), text(body["person"])}
+}
+
 func TestWhatCannotBeReadIsNamed(t *testing.T) {
 	w := readJSON[World](t, "testdata/world.json")
 	delete(w, "@00000000000000000000000000000c01")
 	delete(w, "@00000000000000000000000000000d01")
-	got := loadSpec(t).Check(w)
+	got := loadSpec(t).Check(w, nil)
 	want := []string{"@00000000000000000000000000000c01", "@00000000000000000000000000000d01#0000000000d1"}
 	if len(got.Breaks) > 0 || !slices.Equal(got.Unread, want) {
 		t.Errorf("got %+v, want only unread %v", got, want)

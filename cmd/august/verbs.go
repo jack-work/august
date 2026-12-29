@@ -161,7 +161,7 @@ func defineNew(c *call) func(context.Context) error {
 	text.define(c, "text", "what is asked, and when it is done")
 	c.flags.StringVar(&o.Title, "title", "", "one line")
 	c.flags.StringVar(&o.Type, "type", "work", "work, review or question")
-	owner := "the role that answers for it (default: the role you act for)"
+	owner := "the role that answers for it, by its name or the id of its form (default: the role you act for)"
 	if c.verb.name == "child" {
 		owner = "the role that answers for it (default: the parent's)"
 		c.flags.BoolVar(&o.Beside, "beside", false, "the parent's work goes on while it is open")
@@ -318,7 +318,8 @@ func defineEdit(c *call) func(context.Context) error {
 	var after, options words
 	var text said
 	text.define(c, "text", "another text")
-	single := map[string]string{"title": "title", "owner": "owner", "priority": "priority", "subject": "subject", "answerer": "answerer", "not-before": "not_before"}
+	owner := c.flags.String("owner", "", "another role, by its name or the id of its form")
+	single := map[string]string{"title": "title", "priority": "priority", "subject": "subject", "answerer": "answerer", "not-before": "not_before"}
 	for flagName := range single {
 		c.flags.String(flagName, "", "another "+strings.ReplaceAll(flagName, "-", " "))
 	}
@@ -327,7 +328,7 @@ func defineEdit(c *call) func(context.Context) error {
 	blocks := c.flags.Bool("blocks", true, "the parent's work waits for it; --blocks=false: it goes on")
 	comment := c.flags.String("comment", "", "why")
 	return func(ctx context.Context) error {
-		e := august.Edit{Fields: map[string]any{}, Comment: *comment}
+		e := august.Edit{Fields: map[string]any{}, Owner: *owner, Comment: *comment}
 		list := func(field string, items words) {
 			if strings.Join(items, "") == "" {
 				e.Remove = append(e.Remove, field)
@@ -367,7 +368,7 @@ func defineEdit(c *call) func(context.Context) error {
 		if err != nil {
 			return err
 		}
-		if len(e.Fields)+len(e.Remove) == 0 && e.Text == nil {
+		if len(e.Fields)+len(e.Remove) == 0 && e.Text == nil && e.Owner == "" {
 			return badUse("say what to change: august edit -h")
 		}
 		ref, err := c.desk.Edit(ctx, c.args[0], e)
@@ -386,6 +387,9 @@ func defineValidate(c *call) func(context.Context) error {
 		} else {
 			for _, b := range r.Breaks {
 				fmt.Fprintf(c.out, "%s  %s  %s\n", b.Rule, b.At, b.Say)
+			}
+			for _, n := range r.Notes {
+				fmt.Fprintf(c.out, "note: %s  %s  %s\n", n.Rule, n.At, n.Say)
 			}
 			for _, ref := range r.Unread {
 				fmt.Fprintln(c.out, "not read:", ref)

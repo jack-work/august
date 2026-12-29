@@ -150,27 +150,46 @@ func startFigaro(t *testing.T, binary string) *liveHouse {
 	return nil
 }
 
-func (h *liveHouse) seat(t *testing.T, role, player string) {
+func (h *liveHouse) seat(t *testing.T, role, player string) string {
 	t.Helper()
-	ctx := context.Background()
-	f := &figaro.Forms{Socket: h.socket}
 	keys := map[string]any{"name": role, "target-aria": h.seats["player "+player]}
 	if h.seats[role] == "" {
-		form, err := f.Mint(ctx, keys)
-		if err != nil {
-			t.Fatal(err)
-		}
-		h.seats[role] = form
-		return
+		h.seats[role] = h.mintRole(t, keys)
+	} else {
+		h.setRole(t, h.seats[role], keys)
 	}
-	board, err := f.Read(ctx, h.seats[role])
+	return h.seats[role]
+}
+
+func (h *liveHouse) twin(t *testing.T, role, player string) {
+	t.Helper()
+	form := h.mintRole(t, map[string]any{"name": role, "target-aria": h.seats["player "+player]})
+	t.Cleanup(func() { h.setRole(t, form, map[string]any{"name": role}) })
+}
+
+func (h *liveHouse) end(t *testing.T, role string) {
+	t.Helper()
+	h.setRole(t, h.seats[role], map[string]any{"name": role})
+}
+
+func (h *liveHouse) mintRole(t *testing.T, keys map[string]any) string {
+	t.Helper()
+	form, err := (&figaro.Forms{Socket: h.socket}).Mint(context.Background(), keys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if board.Keys["target-aria"] == keys["target-aria"] {
-		return
+	return form
+}
+
+func (h *liveHouse) setRole(t *testing.T, form string, keys map[string]any) {
+	t.Helper()
+	ctx := context.Background()
+	f := &figaro.Forms{Socket: h.socket}
+	board, err := f.Read(ctx, form)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := f.Write(ctx, h.seats[role], board, keys); err != nil {
+	if err := f.Write(ctx, form, board, keys); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -266,7 +266,7 @@ func strict(raw []byte, into any) error {
 
 func line(v august.View) string {
 	word := func(key string) string { s, _ := v.Issue[key].(string); return s }
-	out := []string{v.Ref, v.Standing, v.Urgency, word("type"), strconv.Quote(word("title")), "owner " + word("owner")}
+	out := []string{v.Ref, v.Standing, v.Urgency, word("type"), strconv.Quote(word("title")), "owner " + roleName(v.Issue["owner"])}
 	if by := name(v.Issue["claim"]); by != "" && !v.RanOut {
 		out = append(out, "held by "+by)
 	}
@@ -288,12 +288,21 @@ func line(v august.View) string {
 func name(within any) string {
 	body, _ := within.(map[string]any)
 	by, _ := body["by"].(map[string]any)
-	for _, key := range []string{"role", "person", "figaro"} {
+	if role := roleName(by["role"]); role != "" {
+		return role
+	}
+	for _, key := range []string{"person", "figaro"} {
 		if s, _ := by[key].(string); s != "" {
 			return s
 		}
 	}
 	return ""
+}
+
+func roleName(role any) string {
+	body, _ := role.(map[string]any)
+	s, _ := body["name"].(string)
+	return s
 }
 
 func verbNamed(name string) *verb {

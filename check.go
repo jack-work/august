@@ -22,8 +22,16 @@ type Break struct {
 	Say  string `json:"say"`
 }
 
+type Role struct {
+	Form string `json:"form"`
+	Name string `json:"name"`
+}
+
+type Roles map[string]string
+
 type Report struct {
 	Breaks []Break  `json:"breaks"`
+	Notes  []Break  `json:"notes"`
 	Unread []string `json:"unread"`
 }
 
@@ -47,18 +55,19 @@ type node struct {
 type checker struct {
 	spec    *Spec
 	world   World
+	roles   Roles
 	nodes   map[string]*node
 	moved   map[string]string
 	report  Report
 	missing map[string]bool
 }
 
-func (s *Spec) Check(w World) Report {
-	return s.examine(w).report
+func (s *Spec) Check(w World, roles Roles) Report {
+	return s.examine(w, roles).report
 }
 
-func (s *Spec) examine(w World) *checker {
-	c := &checker{spec: s, world: w, nodes: map[string]*node{}, moved: map[string]string{}, missing: map[string]bool{}}
+func (s *Spec) examine(w World, roles Roles) *checker {
+	c := &checker{spec: s, world: w, roles: roles, nodes: map[string]*node{}, moved: map[string]string{}, missing: map[string]bool{}}
 	for _, form := range sorted(w) {
 		c.form(form)
 	}
@@ -70,6 +79,7 @@ func (s *Spec) examine(w World) *checker {
 		}
 		seen[id] = ref
 		c.links(c.nodes[ref])
+		c.owner(c.nodes[ref])
 	}
 	c.rings()
 	c.report.Unread = sorted(c.missing)
@@ -135,6 +145,23 @@ func (c *checker) issue(n *node) {
 		c.add("bad_proof", n.ref, "%v is none of the options", proof["option"])
 	}
 	c.praxis(n)
+}
+
+func (c *checker) owner(n *node) {
+	owner := asObject(n.body["owner"])
+	name, there := c.roles[text(owner["form"])]
+	switch {
+	case c.roles == nil || owner == nil || n.body["state"] == "closed":
+	case !there:
+		c.add("no_owner", n.ref, "%v %v", owner["name"], owner["form"])
+	case name != owner["name"]:
+		c.report.Notes = append(c.report.Notes, Break{"renamed", n.ref, fmt.Sprintf("%v is %s now", owner["name"], name)})
+	}
+}
+
+func (c *checker) gone(role object) bool {
+	_, there := c.roles[text(role["form"])]
+	return c.roles != nil && role != nil && !there
 }
 
 func (c *checker) praxis(n *node) {
@@ -479,12 +506,13 @@ func worker(body object) object {
 }
 
 func same(a, b object) bool {
-	for _, key := range []string{"figaro", "person", "role"} {
+	for _, key := range []string{"figaro", "person"} {
 		if text, _ := a[key].(string); text != "" && a[key] == b[key] {
 			return true
 		}
 	}
-	return false
+	role := asObject(a["role"])["form"]
+	return role != nil && role == asObject(b["role"])["form"]
 }
 
 func askedAt(body object) time.Time {

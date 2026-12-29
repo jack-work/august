@@ -26,7 +26,8 @@ func open(t *testing.T) (*august.Desk, *fake.Forms, string) {
 	}
 	now := func() time.Time { return time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC) }
 	forms := fake.New(now)
-	forms.By = august.Caller{Figaro: strings.Repeat("a", 32), Roles: []string{"Mill Lead"}}
+	forms.By = august.Caller{Figaro: strings.Repeat("a", 32)}
+	forms.Held = []august.Post{{Role: august.Role{Form: "@" + strings.Repeat("0", 30) + "f1", Name: "Mill Lead"}, Holder: forms.By.Figaro}}
 	n := 0
 	d := &august.Desk{Spec: s, Forms: forms, Now: now, NewID: func() string { n++; return fmt.Sprintf("%012x", n) }}
 	return d, forms, must(t)(d.New(ctx, august.Order{Title: "The wheel stops", Text: "Done when it turns."}))

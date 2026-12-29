@@ -44,7 +44,7 @@ func (d *Desk) Show(ctx context.Context, ref string) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	c, now := d.Spec.examine(w), d.Now().UTC()
+	c, now := d.Spec.examine(w, nil), d.Now().UTC()
 	v := c.view(c.nodes[at], now)
 	for _, child := range c.childrenOf(c.nodes[at]) {
 		v.Children = append(v.Children, c.view(child, now))
@@ -64,11 +64,16 @@ func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {
 	if err != nil {
 		return out, err
 	}
-	var caller Caller
-	if f.Mine {
-		if caller, err = d.Forms.Caller(ctx); err != nil {
+	caller, posts, err := d.who(ctx)
+	if err != nil {
+		return out, err
+	}
+	if f.Owner != "" && !formShape.MatchString(f.Owner) {
+		role, err := roleNamed(posts, f.Owner)
+		if err != nil {
 			return out, err
 		}
+		f.Owner = role.Form
 	}
 	boards := map[string]Board{}
 	for _, form := range forms {
@@ -76,11 +81,11 @@ func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {
 			out.Unread = append(out.Unread, form)
 		}
 	}
-	c, now := d.Spec.examine(worldOf(boards)), d.Now().UTC()
+	c, now := d.Spec.examine(worldOf(boards), nil), d.Now().UTC()
 	for _, ref := range sorted(c.nodes) {
 		v := c.view(c.nodes[ref], now)
 		body := v.Issue
-		if f.Owner != "" && body["owner"] != f.Owner ||
+		if f.Owner != "" && asObject(body["owner"])["form"] != f.Owner ||
 			f.Answerer != "" && body["answerer"] != f.Answerer ||
 			f.Mine && !isMine(holder(body, now), caller) ||
 			f.Standing == "open" && v.Standing == "closed" ||
@@ -100,7 +105,7 @@ func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {
 }
 
 func isMine(by object, caller Caller) bool {
-	for _, role := range append(slices.Clone(caller.Roles), "") {
+	for _, role := range append(slices.Clone(caller.Roles), Role{}) {
 		if answersFor(by, Actor{Role: role, Figaro: caller.Figaro, Person: caller.Person}.object()) {
 			return true
 		}
@@ -120,10 +125,14 @@ func (d *Desk) Validate(ctx context.Context, refs []string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	now := d.Spec.Check(worldOf(boards))
+	_, posts, err := d.who(ctx)
+	if err != nil {
+		return Report{}, err
+	}
+	now := d.Spec.Check(worldOf(boards), rolesOf(posts))
 	for _, ref := range refs {
 		form, _, _ := strings.Cut(ref, "#")
-		past, err := d.past(ctx, form, boards)
+		past, err := d.past(ctx, form, boards, rolesOf(posts))
 		if err != nil {
 			now.Unread = append(now.Unread, fmt.Sprintf("history of %s: %v", form, err))
 		}
@@ -139,7 +148,7 @@ type Writing struct {
 	Keys    map[string]any
 }
 
-func (d *Desk) past(ctx context.Context, form string, boards map[string]Board) ([]Break, error) {
+func (d *Desk) past(ctx context.Context, form string, boards map[string]Board, roles Roles) ([]Break, error) {
 	log, err := d.Forms.History(ctx, form)
 	if err != nil {
 		return nil, err
@@ -154,9 +163,9 @@ func (d *Desk) past(ctx context.Context, form string, boards map[string]Board) (
 		after[form] = is.Keys
 		var worst []Break
 		moved := asObject(is.Keys[d.Spec.FormKey])["parent"] != nil
-		for n, role := range append(slices.Clone(is.By.Roles), "") {
+		for n, role := range append(slices.Clone(is.By.Roles), Role{}) {
 			var found []Break
-			for _, b := range d.Spec.CheckChange(before, after, Actor{Role: role, Figaro: is.By.Figaro, Person: is.By.Person}, is.At).Breaks {
+			for _, b := range d.Spec.CheckChange(before, after, roles, Actor{Role: role, Figaro: is.By.Figaro, Person: is.By.Person}, is.At).Breaks {
 				if d.judgesPast(b.Rule, is) && !(i == 0 && moved && (b.Rule == "no_such_step" || b.Rule == "wrong_name")) {
 					b.At = fmt.Sprintf("%s version %d", b.At, is.Version)
 					found = append(found, b)

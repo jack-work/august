@@ -10,7 +10,8 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 - **Praxis** breaks an issue up into children on evidence: a commit, a log, a page or a sentence. The evidence stays with the issue, and it is made again whenever new evidence shows that more is needed, also when the issue has children or is claimed. One plain item or one review needs none; two at once do.
 - **Another try is another child.** Each attempt is a child with its own claim, log and result. A failed one is closed as superseded by the next, with its log as the proof.
 - **Long texts** live on a form of their own, written once, named with length and sha256. Not in the captains-log: the text then stands wherever its issue stands, under the same rights, and needs no commit.
-- **Who a party is.** Seats change hands. One who is written down with a role stands for the role: whoever holds it now may do what he could, and he himself no longer. One without a role stands for that figaro alone; what such a figaro asked, the owner may change in its place.
+- **Who a party is.** Seats change hands. A role is written with its name and the id of its form; the id decides, for figaro lets two roles bear one name. One who is written down with a role stands for the role: whoever holds it now may do what he could, and he himself no longer. One without a role stands for that figaro alone; what such a figaro asked, the owner may change in its place.
+- **A role that is gone** answers for nothing. The validator names its open issues, and who asked for one, or a person, gives it to another role, with a comment that says why. A role with a new name keeps its issues.
 - **Who acted** is what the CLI wrote: a record and no proof. A figaro can write past the CLI, and a tool can call itself a person. The form's history names the figaro behind each write.
 - **A question** is for a person, and its owner is the role that asks. The answer is his words, with the place where he said them; whoever writes it down closes the question.
 - **Checked or not.** The validator names each break by the rule in the last table. What it could not read (a form it was not given) it lists as unread, never as good.
@@ -24,7 +25,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | `type` | kind of work: work, review, question | always | never |
 | `title` | one line for people | always | asker, owner; while new |
 | `text` | what is asked and when it is done | always | asker, owner; while new |
-| `owner` | the role that answers for it, by its name | always | owner; while new |
+| `owner` | the role that answers for it | always | only by: hand over, take in |
 | `asked` | who made it, and when | always | never |
 | `answerer` | the person who has to answer, by name | always with type question | asker, owner; while new or claimed |
 | `options` | the answers to choose from | may be, with type question | asker; while new |
@@ -69,6 +70,8 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | answer | new, claimed | closed | anyone | write down what the person said (done); only a question |
 | take out | new, claimed | closed | asker, owner, parent_holder | end it undone, with the reason (wont-do, obsolete, superseded) |
 | reopen | closed | new | asker, owner | only with a comment that says why |
+| hand over | new | same | owner | give it to another role |
+| take in | new, claimed | same | asker | only when the owner's role is gone: name another, with a comment that says why |
 | comment | new, claimed, closed | same | anyone | add one; none is changed or removed |
 | child | new, claimed | same | asker, owner, holder | add one plain item or one review |
 | praxis | new, claimed | same | asker, owner, holder | break it up into children on the evidence it names; again when new evidence comes |
@@ -78,7 +81,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 
 | party | is |
 |---|---|
-| asker | who made the issue (asked.by); for a figaro without a role, which may be gone, the owner stands in |
+| asker | who made the issue (asked.by); for a figaro without a role, and for a role that is gone, the owner stands in |
 | owner | who holds the role named in owner |
 | holder | who has the running claim (claim.by) |
 | parent_holder | the holder of the parent |
@@ -109,7 +112,9 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 
 | shape | field | what | there |
 |---|---|---|---|
-| actor | `role` | the role acted for, by its name | may be |
+| role | `form` | the role's form: this decides which role is meant | always |
+| role | `name` | its name when it was written, for people | always |
+| actor | `role` | the role acted for | may be |
 | actor | `figaro` | the figaro that acted | may be |
 | actor | `person` | a person at a terminal; counts as every party | may be |
 | asked | `by` | the asker | always |
@@ -158,6 +163,8 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | `open_child` | a form | a closed issue has an open child |
 | `review_not_passed` | a form | closed as done while its newest finished review asks for changes |
 | `own_review` | a form | a review by the one whose work it reads |
+| `no_owner` | a form | the owner of an open issue is a form that is no role, or no role any more: nobody answers for it |
+| `renamed` | a note | no break: the owner's role bears another name now |
 | `cycle` | a form | issues that wait for each other in a ring |
 | `fixed_field` | a change | a field that never changes, or not in this state, was changed |
 | `wrong_party` | a change | the one who acted may not do this |
@@ -167,7 +174,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | `erased` | a change | an issue, item or comment was removed, or a comment or a praxis was changed |
 | `claim_term` | a change | a claim that ends in the past or runs longer than claim_hours |
 | `must_wait` | a change | claimed before not_before or while something in after is open |
-| `reopened_without_why` | a change | reopened without a comment by the same one |
+| `without_why` | a change | reopened, or taken in from a role that is gone, without a comment by the same one |
 
 ## One issue, whole
 
@@ -196,13 +203,19 @@ Form `@00000000000000000000000000000a01`:
         "at": "2026-01-05T10:30:00Z",
         "by": {
           "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "role": "Mill Lead"
+          "role": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          }
         },
         "text": "Seen twice this week, both times before noon."
       }
     },
     "id": "0000000000a1",
-    "owner": "Mill Lead",
+    "owner": {
+      "form": "@00000000000000000000000000000f01",
+      "name": "Mill Lead"
+    },
     "priority": "next",
     "spec": 1,
     "state": "claimed",
@@ -239,7 +252,10 @@ Form `@00000000000000000000000000000b01`:
       "at": "2026-01-05T08:00:00Z",
       "by": {
         "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        "role": "Mill Reader"
+        "role": {
+          "form": "@00000000000000000000000000000f02",
+          "name": "Mill Reader"
+        }
       }
     },
     "children": {
@@ -248,7 +264,10 @@ Form `@00000000000000000000000000000b01`:
           "at": "2026-01-05T09:00:00Z",
           "by": {
             "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "role": "Mill Lead"
+            "role": {
+              "form": "@00000000000000000000000000000f01",
+              "name": "Mill Lead"
+            }
           }
         },
         "blocks": true,
@@ -263,7 +282,10 @@ Form `@00000000000000000000000000000b01`:
           "result": "done"
         },
         "id": "0000000000b2",
-        "owner": "Mill Lead",
+        "owner": {
+          "form": "@00000000000000000000000000000f01",
+          "name": "Mill Lead"
+        },
         "priority": "next",
         "state": "closed",
         "text": "Done when the log shows it.",
@@ -278,12 +300,18 @@ Form `@00000000000000000000000000000b01`:
           "at": "2026-01-05T09:00:00Z",
           "by": {
             "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "role": "Mill Lead"
+            "role": {
+              "form": "@00000000000000000000000000000f01",
+              "name": "Mill Lead"
+            }
           }
         },
         "blocks": true,
         "id": "0000000000b3",
-        "owner": "Mill Lead",
+        "owner": {
+          "form": "@00000000000000000000000000000f01",
+          "name": "Mill Lead"
+        },
         "priority": "next",
         "state": "new",
         "text": "Done when the log shows it.",
@@ -298,14 +326,20 @@ Form `@00000000000000000000000000000b01`:
           "at": "2026-01-05T10:00:00Z",
           "by": {
             "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "role": "Mill Lead"
+            "role": {
+              "form": "@00000000000000000000000000000f01",
+              "name": "Mill Lead"
+            }
           }
         },
         "blocks": true,
         "close": {
           "by": {
             "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "role": "Mill Reader"
+            "role": {
+              "form": "@00000000000000000000000000000f02",
+              "name": "Mill Reader"
+            }
           },
           "proof": {
             "kind": "log",
@@ -318,13 +352,19 @@ Form `@00000000000000000000000000000b01`:
             "at": "2026-01-05T11:00:00Z",
             "by": {
               "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "role": "Mill Reader"
+              "role": {
+                "form": "@00000000000000000000000000000f02",
+                "name": "Mill Reader"
+              }
             },
             "text": "The lower stone still has grit at the rim."
           }
         },
         "id": "0000000000b5",
-        "owner": "Mill Reader",
+        "owner": {
+          "form": "@00000000000000000000000000000f02",
+          "name": "Mill Reader"
+        },
         "priority": "next",
         "state": "closed",
         "subject": "mill/stones.log",
@@ -337,7 +377,10 @@ Form `@00000000000000000000000000000b01`:
     "claim": {
       "by": {
         "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "role": "Mill Lead"
+        "role": {
+          "form": "@00000000000000000000000000000f01",
+          "name": "Mill Lead"
+        }
       },
       "until": "2026-01-06T12:00:00Z"
     },
@@ -346,19 +389,28 @@ Form `@00000000000000000000000000000b01`:
         "at": "2026-01-05T11:10:00Z",
         "by": {
           "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "role": "Mill Lead"
+          "role": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          }
         },
         "text": "Clean the rim again, then a second reading."
       }
     },
     "id": "0000000000b1",
-    "owner": "Mill Lead",
+    "owner": {
+      "form": "@00000000000000000000000000000f01",
+      "name": "Mill Lead"
+    },
     "praxis": {
       "0000000000b7": {
         "at": "2026-01-05T09:00:00Z",
         "by": {
           "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "role": "Mill Lead"
+          "role": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          }
         },
         "evidence": {
           "kind": "log",
@@ -390,12 +442,18 @@ Form `@00000000000000000000000000000b04`:
       "at": "2026-01-05T09:00:00Z",
       "by": {
         "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "role": "Mill Lead"
+        "role": {
+          "form": "@00000000000000000000000000000f01",
+          "name": "Mill Lead"
+        }
       }
     },
     "blocks": false,
     "id": "0000000000b4",
-    "owner": "Mill Lead",
+    "owner": {
+      "form": "@00000000000000000000000000000f01",
+      "name": "Mill Lead"
+    },
     "parent": "@00000000000000000000000000000b01#0000000000b1",
     "priority": "next",
     "spec": 1,
@@ -419,14 +477,20 @@ Form `@00000000000000000000000000000a02`:
       "at": "2026-01-05T08:00:00Z",
       "by": {
         "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "role": "Mill Lead"
+        "role": {
+          "form": "@00000000000000000000000000000f01",
+          "name": "Mill Lead"
+        }
       },
       "for": "miller"
     },
     "close": {
       "by": {
         "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        "role": "Mill Reader"
+        "role": {
+          "form": "@00000000000000000000000000000f02",
+          "name": "Mill Reader"
+        }
       },
       "proof": {
         "kind": "answer",
@@ -441,7 +505,10 @@ Form `@00000000000000000000000000000a02`:
       "sell",
       "keep"
     ],
-    "owner": "Mill Lead",
+    "owner": {
+      "form": "@00000000000000000000000000000f01",
+      "name": "Mill Lead"
+    },
     "priority": "now",
     "spec": 1,
     "state": "closed",

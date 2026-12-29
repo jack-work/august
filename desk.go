@@ -29,7 +29,12 @@ type Board struct {
 type Caller struct {
 	Figaro string
 	Person string
-	Roles  []string
+	Roles  []Role
+}
+
+type Post struct {
+	Role
+	Holder string
 }
 
 type Forms interface {
@@ -38,6 +43,7 @@ type Forms interface {
 	Mint(ctx context.Context, keys map[string]any) (string, error)
 	Issues(ctx context.Context) ([]string, error)
 	Caller(ctx context.Context) (Caller, error)
+	Posts(ctx context.Context) ([]Post, error)
 	History(ctx context.Context, form string) ([]Writing, error)
 }
 
@@ -79,6 +85,7 @@ type draft struct {
 	*Desk
 	world  World
 	actor  Actor
+	posts  []Post
 	now    time.Time
 	ids    *[]string
 	usedID int
@@ -103,7 +110,11 @@ func (d *draft) mint(keys object) string {
 func (d *draft) moment() string { return d.now.UTC().Format(time.RFC3339) }
 
 func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (string, error)) (string, error) {
-	caller, err := d.Forms.Caller(ctx)
+	caller, posts, err := d.who(ctx)
+	if err != nil {
+		return "", err
+	}
+	acting, err := d.acting(caller)
 	if err != nil {
 		return "", err
 	}
@@ -117,7 +128,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 			return "", err
 		}
 		before := worldOf(boards)
-		ref, after, minted, err := d.allowed(before, caller, now, &ids, edit)
+		ref, after, minted, err := d.allowed(before, acting, posts, now, &ids, edit)
 		if err != nil {
 			return "", err
 		}
@@ -184,23 +195,20 @@ func leftBehind(err error, born map[string]string) error {
 	return fmt.Errorf("%w\nnew forms that nothing may point to: %s (august repair links an issue to its parent)", err, strings.Join(forms, " "))
 }
 
-func (d *Desk) allowed(before World, caller Caller, now time.Time, ids *[]string, edit func(*draft) (string, error)) (string, World, []string, error) {
+func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time, ids *[]string, edit func(*draft) (string, error)) (string, World, []string, error) {
 	var refusal *Refused
-	seats := d.seats(before, caller)
-	if len(seats) == 0 {
-		return "", nil, nil, fmt.Errorf("%w: you do not hold the role %q; you hold: %s", ErrInput, d.As, strings.Join(caller.Roles, ", "))
-	}
-	old := d.Spec.Check(before).Breaks
-	for _, role := range seats {
-		actor := Actor{Role: role, Figaro: caller.Figaro, Person: caller.Person}
-		dr := &draft{Desk: d, world: copied(before), actor: actor, now: now, ids: ids}
+	roles := rolesOf(posts)
+	old := d.Spec.Check(before, roles).Breaks
+	for _, role := range d.seats(before, acting) {
+		actor := Actor{Role: role, Figaro: acting.Figaro, Person: acting.Person}
+		dr := &draft{Desk: d, world: copied(before), actor: actor, posts: posts, now: now, ids: ids}
 		ref, err := edit(dr)
 		if err != nil {
 			return "", nil, nil, err
 		}
 		after := copied(dr.world)
 		var fresh []Break
-		for _, b := range d.Spec.CheckChange(before, after, actor, dr.now).Breaks {
+		for _, b := range d.Spec.CheckChange(before, after, roles, actor, dr.now).Breaks {
 			if !slices.Contains(old, b) {
 				fresh = append(fresh, b)
 			}
@@ -224,21 +232,76 @@ func (d *Desk) allowed(before World, caller Caller, now time.Time, ids *[]string
 	return "", nil, nil, refusal
 }
 
-func (d *Desk) seats(w World, caller Caller) []string {
-	if d.As != "" {
-		if slices.Contains(caller.Roles, d.As) {
-			return []string{d.As}
-		}
-		return nil
+func (d *Desk) who(ctx context.Context) (Caller, []Post, error) {
+	caller, err := d.Forms.Caller(ctx)
+	if err != nil {
+		return caller, nil, err
 	}
+	posts, err := d.Forms.Posts(ctx)
+	caller.Roles = nil
+	for _, p := range posts {
+		if caller.Figaro != "" && p.Holder == caller.Figaro {
+			caller.Roles = append(caller.Roles, p.Role)
+		}
+	}
+	return caller, posts, err
+}
+
+func (d *Desk) acting(caller Caller) (Caller, error) {
+	if d.As == "" {
+		return caller, nil
+	}
+	var held []Post
+	for _, role := range caller.Roles {
+		held = append(held, Post{Role: role})
+	}
+	role, err := roleNamed(held, d.As)
+	if err != nil {
+		return caller, fmt.Errorf("--as, among the roles you hold: %w", err)
+	}
+	caller.Roles = []Role{role}
+	return caller, nil
+}
+
+func roleNamed(posts []Post, typed string) (Role, error) {
+	var fits []Role
+	var forms []string
+	for _, p := range posts {
+		if p.Name == typed || p.Form == typed {
+			fits = append(fits, p.Role)
+			forms = append(forms, p.Form)
+		}
+	}
+	switch len(fits) {
+	case 0:
+		return Role{}, fmt.Errorf("%w: there is no role %q", ErrInput, typed)
+	case 1:
+		return fits[0], nil
+	}
+	return Role{}, fmt.Errorf("%w: %d roles are named %q, type the id of the one you mean: %s", ErrInput, len(fits), typed, strings.Join(forms, " "))
+}
+
+func rolesOf(posts []Post) Roles {
+	roles := Roles{}
+	for _, p := range posts {
+		roles[p.Form] = p.Name
+	}
+	return roles
+}
+
+func (d *Desk) seats(w World, acting Caller) []Role {
 	owners := map[string]bool{}
 	for _, keys := range w {
 		body := asObject(keys[d.Spec.FormKey])
-		owners[text(body["owner"])] = true
+		owners[text(asObject(body["owner"])["form"])] = true
 	}
-	roles := slices.Sorted(slices.Values(caller.Roles))
-	slices.SortStableFunc(roles, func(a, b string) int { return cmp.Compare(btoi(owners[b]), btoi(owners[a])) })
-	return append(roles, "")
+	roles := slices.SortedFunc(slices.Values(acting.Roles), func(a, b Role) int {
+		return cmp.Or(cmp.Compare(btoi(owners[b.Form]), btoi(owners[a.Form])), strings.Compare(a.Form, b.Form))
+	})
+	if d.As != "" {
+		return roles
+	}
+	return append(roles, Role{})
 }
 
 func btoi(b bool) int {

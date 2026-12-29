@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,32 +121,25 @@ func (f *Forms) Caller(ctx context.Context) (august.Caller, error) {
 	if id == "" {
 		return august.Caller{Person: f.Person}, nil
 	}
-	a, err := f.dial()
-	if err != nil {
-		return august.Caller{}, err
-	}
-	r, err := a.ListIDs(ctx)
-	if err != nil {
-		return august.Caller{}, err
-	}
-	for _, row := range r.Figaros {
-		if row.ID == id {
-			return august.Caller{Figaro: id, Roles: RoleNames(row.Roles)}, nil
-		}
-	}
-	return august.Caller{}, fmt.Errorf("figaro does not list %s, so nobody can say which roles it holds", id)
+	return august.Caller{Figaro: id}, nil
 }
 
-var bareForm = regexp.MustCompile(fmt.Sprintf(`^([0-9a-f]{%d}|[0-9a-f]{32})$`, rpc.ShortIDLen))
-
-func RoleNames(listed []string) []string {
-	var out []string
-	for _, label := range listed {
-		if name := strings.TrimPrefix(label, "@"); name != "" && !bareForm.MatchString(name) {
-			out = append(out, name)
+func (f *Forms) Posts(ctx context.Context) ([]august.Post, error) {
+	a, err := f.dial()
+	if err != nil {
+		return nil, err
+	}
+	r, err := a.ListGlobal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []august.Post
+	for _, row := range r.Figaros {
+		if row.TargetAria != "" && row.Name != "" && strings.HasPrefix(row.ID, "@") {
+			out = append(out, august.Post{Role: august.Role{Form: row.ID, Name: row.Name}, Holder: row.TargetAria})
 		}
 	}
-	return out
+	return out, nil
 }
 
 func (f *Forms) History(ctx context.Context, ref string) ([]august.Writing, error) {
@@ -174,7 +166,7 @@ func (f *Forms) History(ctx context.Context, ref string) ([]august.Writing, erro
 			at, _ := time.Parse(time.RFC3339Nano, rec.At)
 			by := august.Caller{Figaro: rec.By.Aria}
 			for _, role := range rec.By.Roles {
-				by.Roles = append(by.Roles, role.Name)
+				by.Roles = append(by.Roles, august.Role{Form: role.ID, Name: role.Name})
 			}
 			out = append(out, august.Writing{Version: rec.Version, At: at, By: by, Keys: keys})
 			after = rec.Version

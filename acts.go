@@ -45,6 +45,7 @@ type Edit struct {
 	Fields  map[string]any
 	Remove  []string
 	Text    *string
+	Owner   string
 	Comment string
 }
 
@@ -54,13 +55,16 @@ func (d *Desk) New(ctx context.Context, o Order) (string, error) {
 		refs = append(refs, o.Parent)
 	}
 	return d.change(ctx, refs, func(dr *draft) (string, error) {
-		body := dr.born(o)
+		body, err := dr.born(o)
+		if err != nil {
+			return "", err
+		}
 		id := body["id"].(string)
 		if err := dr.straighten(body); err != nil {
 			return "", err
 		}
 		if o.Parent == "" {
-			if body["owner"] == "" {
+			if body["owner"] == nil {
 				return "", fmt.Errorf("%w: say which role owns it, --owner", ErrInput)
 			}
 			body["spec"] = dr.Spec.Version
@@ -107,7 +111,9 @@ func (d *Desk) Praxis(ctx context.Context, ref string, f Finding, items []Order)
 		bodies, made := make([]object, len(items)), make([]any, len(items))
 		for i, o := range items {
 			o.Parent, o.After = at, nil
-			bodies[i] = dr.born(o)
+			if bodies[i], err = dr.born(o); err != nil {
+				return "", err
+			}
 			made[i] = bodies[i]["id"]
 		}
 		for i, o := range items {
@@ -154,7 +160,7 @@ func (d *draft) parent(ref string) (object, string, error) {
 
 func (d *draft) place(parent object, at string, body object, o Order) string {
 	id := text(body["id"])
-	if body["owner"] == "" {
+	if body["owner"] == nil {
 		body["owner"] = parent["owner"]
 	}
 	body["blocks"] = !o.Beside
@@ -170,15 +176,23 @@ func (d *draft) place(parent object, at string, body object, o Order) string {
 	return own + "#" + id
 }
 
-func (d *draft) born(o Order) object {
-	owner := o.Owner
-	if owner == "" && o.Parent == "" {
+func (d *draft) born(o Order) (object, error) {
+	owner := Role{}
+	if o.Owner != "" {
+		var err error
+		if owner, err = roleNamed(d.posts, o.Owner); err != nil {
+			return nil, err
+		}
+	} else if o.Parent == "" {
 		owner = d.actor.Role
 	}
 	asked := object{"by": d.actor.object(), "at": d.moment()}
 	body := object{
-		"id": d.id(), "type": cmp.Or(o.Type, "work"), "title": o.Title, "text": d.text(o.Text), "owner": owner,
+		"id": d.id(), "type": cmp.Or(o.Type, "work"), "title": o.Title, "text": d.text(o.Text),
 		"asked": asked, "priority": cmp.Or(o.Priority, "next"), "state": "new",
+	}
+	if owner.Form != "" {
+		body["owner"] = owner.object()
 	}
 	for key, value := range map[string]string{"subject": o.Subject, "answerer": o.Answerer, "not_before": o.NotBefore} {
 		if value != "" {
@@ -194,7 +208,7 @@ func (d *draft) born(o Order) object {
 	if len(o.After) > 0 {
 		body["after"] = listed(o.After)
 	}
-	return body
+	return body, nil
 }
 
 func (d *draft) text(said string) any {
@@ -344,6 +358,13 @@ func (d *Desk) Edit(ctx context.Context, ref string, e Edit) (string, error) {
 		}
 		if e.Text != nil {
 			fields["text"] = dr.text(*e.Text)
+		}
+		if e.Owner != "" {
+			owner, err := roleNamed(dr.posts, e.Owner)
+			if err != nil {
+				return err
+			}
+			fields["owner"] = owner.object()
 		}
 		if err := dr.straighten(fields); err != nil {
 			return err

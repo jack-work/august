@@ -15,6 +15,7 @@ import (
 
 type Forms struct {
 	By        august.Caller
+	Held      []august.Post
 	Now       func() time.Time
 	Patch     func(before, after map[string]any) (form.Patch, error)
 	Meanwhile func(*Forms) error
@@ -29,12 +30,19 @@ func New(now func() time.Time) *Forms {
 }
 
 func (f *Forms) Caller(context.Context) (august.Caller, error) {
-	by, listed := f.By, make([]string, len(f.By.Roles))
-	for i, name := range by.Roles {
-		listed[i] = "@" + name
+	return august.Caller{Figaro: f.By.Figaro, Person: f.By.Person}, nil
+}
+
+func (f *Forms) Posts(context.Context) ([]august.Post, error) { return slices.Clone(f.Held), nil }
+
+func (f *Forms) writer() august.Caller {
+	by := august.Caller{Figaro: f.By.Figaro, Person: f.By.Person}
+	for _, p := range f.Held {
+		if by.Figaro != "" && p.Holder == by.Figaro {
+			by.Roles = append(by.Roles, p.Role)
+		}
 	}
-	by.Roles = figaro.RoleNames(listed)
-	return by, nil
+	return by
 }
 
 func (f *Forms) Issues(context.Context) ([]string, error) {
@@ -105,7 +113,7 @@ func (f *Forms) apply(id string, from, to map[string]any) error {
 	if err != nil {
 		return err
 	}
-	f.held[id] = append(f.held[id], august.Writing{Version: f.last(id).Version + 1, At: f.Now(), By: f.By, Keys: keys})
+	f.held[id] = append(f.held[id], august.Writing{Version: f.last(id).Version + 1, At: f.Now(), By: f.writer(), Keys: keys})
 	return nil
 }
 

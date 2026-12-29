@@ -10,7 +10,10 @@
         "sha256": "3cda3adcc6911597c50e8272ec8b91ef1cc6c193f66a220219036a51557469ba",
         "bytes": 1400
       },
-      "owner": "Mill Lead",
+      "owner": {
+        "form": "@00000000000000000000000000000f01",
+        "name": "Mill Lead"
+      },
       "asked": {
         "by": {
           "person": "miller"
@@ -31,7 +34,10 @@
       "comments": {
         "0000000000a9": {
           "by": {
-            "role": "Mill Lead",
+            "role": {
+              "form": "@00000000000000000000000000000f01",
+              "name": "Mill Lead"
+            },
             "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
           "at": "2026-01-05T10:30:00Z",
@@ -47,10 +53,16 @@
       "type": "work",
       "title": "Grind the winter wheat",
       "text": "Ten sacks. Done when the store has them.",
-      "owner": "Mill Lead",
+      "owner": {
+        "form": "@00000000000000000000000000000f01",
+        "name": "Mill Lead"
+      },
       "asked": {
         "by": {
-          "role": "Mill Reader",
+          "role": {
+            "form": "@00000000000000000000000000000f02",
+            "name": "Mill Reader"
+          },
           "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         },
         "at": "2026-01-05T08:00:00Z"
@@ -59,7 +71,10 @@
       "state": "claimed",
       "claim": {
         "by": {
-          "role": "Mill Lead",
+          "role": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          },
           "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         },
         "until": "2026-01-06T12:00:00Z"
@@ -70,10 +85,16 @@
           "type": "work",
           "title": "Clean the stones",
           "text": "Done when the log shows it.",
-          "owner": "Mill Lead",
+          "owner": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          },
           "asked": {
             "by": {
-              "role": "Mill Lead",
+              "role": {
+                "form": "@00000000000000000000000000000f01",
+                "name": "Mill Lead"
+              },
               "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             },
             "at": "2026-01-05T09:00:00Z"
@@ -97,10 +118,16 @@
           "type": "work",
           "title": "Mend the sieve",
           "text": "Done when the log shows it.",
-          "owner": "Mill Lead",
+          "owner": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          },
           "asked": {
             "by": {
-              "role": "Mill Lead",
+              "role": {
+                "form": "@00000000000000000000000000000f01",
+                "name": "Mill Lead"
+              },
               "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             },
             "at": "2026-01-05T09:00:00Z"
@@ -120,10 +147,16 @@
           "type": "review",
           "title": "Read the cleaning of the stones",
           "text": "Done when the log shows it.",
-          "owner": "Mill Reader",
+          "owner": {
+            "form": "@00000000000000000000000000000f02",
+            "name": "Mill Reader"
+          },
           "asked": {
             "by": {
-              "role": "Mill Lead",
+              "role": {
+                "form": "@00000000000000000000000000000f01",
+                "name": "Mill Lead"
+              },
               "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             },
             "at": "2026-01-05T10:00:00Z"
@@ -135,7 +168,10 @@
           "verdict": "changes",
           "close": {
             "by": {
-              "role": "Mill Reader",
+              "role": {
+                "form": "@00000000000000000000000000000f02",
+                "name": "Mill Reader"
+              },
               "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
             "result": "done",
@@ -147,7 +183,10 @@
           "comments": {
             "0000000000b9": {
               "by": {
-                "role": "Mill Reader",
+                "role": {
+                  "form": "@00000000000000000000000000000f02",
+                  "name": "Mill Reader"
+                },
                 "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
               },
               "at": "2026-01-05T11:00:00Z",
@@ -159,7 +198,10 @@
       "comments": {
         "0000000000b8": {
           "by": {
-            "role": "Mill Lead",
+            "role": {
+              "form": "@00000000000000000000000000000f01",
+              "name": "Mill Lead"
+            },
             "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
           "at": "2026-01-05T11:10:00Z",
@@ -169,7 +211,10 @@
       "praxis": {
         "0000000000b7": {
           "by": {
-            "role": "Mill Lead",
+            "role": {
+              "form": "@00000000000000000000000000000f01",
+              "name": "Mill Lead"
+            },
             "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
           "at": "2026-01-05T09:00:00Z",
@@ -193,10 +238,16 @@
       "type": "work",
       "title": "Bring the sacks",
       "text": "Done when the log shows it.",
-      "owner": "Mill Lead",
+      "owner": {
+        "form": "@00000000000000000000000000000f01",
+        "name": "Mill Lead"
+      },
       "asked": {
         "by": {
-          "role": "Mill Lead",
+          "role": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          },
           "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         },
         "at": "2026-01-05T09:00:00Z"
@@ -220,10 +271,16 @@
       "type": "work",
       "title": "Dig out the mill race",
       "text": "Done when water runs.",
-      "owner": "Mill Lead",
+      "owner": {
+        "form": "@00000000000000000000000000000f01",
+        "name": "Mill Lead"
+      },
       "asked": {
         "by": {
-          "role": "Mill Lead",
+          "role": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          },
           "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         },
         "at": "2026-01-05T07:00:00Z"
@@ -249,10 +306,16 @@
       "type": "question",
       "title": "Sell the old stone or keep it?",
       "text": "The buyer waits until Friday.",
-      "owner": "Mill Lead",
+      "owner": {
+        "form": "@00000000000000000000000000000f01",
+        "name": "Mill Lead"
+      },
       "asked": {
         "by": {
-          "role": "Mill Lead",
+          "role": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          },
           "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         },
         "at": "2026-01-05T08:00:00Z",
@@ -267,7 +330,10 @@
       ],
       "close": {
         "by": {
-          "role": "Mill Reader",
+          "role": {
+            "form": "@00000000000000000000000000000f02",
+            "name": "Mill Reader"
+          },
           "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         },
         "result": "done",
