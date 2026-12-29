@@ -1,6 +1,7 @@
 package august
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -24,7 +25,23 @@ type Table struct {
 	Blockers   []string          `json:"blockers"`
 	Drop       []string          `json:"drop"`
 	Read       map[string]string `json:"read"`
+	Entries    map[string]Said   `json:"entries"`
 }
+
+type Said struct {
+	Title   string     `json:"title"`
+	AskedBy string     `json:"asked_by"`
+	Waits   *[]Waiting `json:"waits"`
+}
+
+type Waiting struct {
+	Title    string   `json:"title"`
+	Text     string   `json:"text"`
+	Answerer string   `json:"answerer"`
+	Options  []string `json:"options"`
+}
+
+const allOthers = "*"
 
 type Left struct {
 	Field string `json:"field"`
@@ -35,6 +52,7 @@ type Left struct {
 type Carried struct {
 	Key     string `json:"key"`
 	Digest  string `json:"digest"`
+	Table   string `json:"table"`
 	Ref     string `json:"ref,omitempty"`
 	Skipped string `json:"skipped,omitempty"`
 	Problem string `json:"problem,omitempty"`
@@ -98,6 +116,11 @@ func (d *Desk) Convert(ctx context.Context, from string, table Table, write bool
 	if queue == nil {
 		return fmt.Errorf("%w: %s has no entries under queue", ErrInput, form)
 	}
+	for _, key := range sorted(table.Entries) {
+		if queue[key] == nil {
+			return fmt.Errorf("%w: the table speaks of %s, and there is no such entry", ErrInput, key)
+		}
+	}
 	_, posts, err := d.who(ctx)
 	if err != nil {
 		return err
@@ -106,6 +129,9 @@ func (d *Desk) Convert(ctx context.Context, from string, table Table, write bool
 	if err != nil {
 		return err
 	}
+	unread := table
+	unread.Read = nil
+	names := digest(unread)
 	c := &conversion{desk: d, table: table, posts: posts, form: form, queue: queue, moves: map[string]string{}}
 	for key, value := range queue {
 		if to := table.States[text(asObject(value)["state"])]; to == "new" || to == "claimed" {
@@ -113,7 +139,7 @@ func (d *Desk) Convert(ctx context.Context, from string, table Table, write bool
 		}
 	}
 	for _, key := range parentsFirst(queue) {
-		one := Carried{Key: key, Digest: digest(queue[key])}
+		one := Carried{Key: key, Digest: digest(queue[key]), Table: names}
 		before := there[c.source(key)]
 		entry := asObject(queue[key])
 		state, known := table.States[text(entry["state"])]
@@ -295,9 +321,13 @@ func (c *carrying) body() (object, error) {
 	}
 	id := c.id()
 	title, said := c.words()
+	asked, err := c.asked()
+	if err != nil {
+		return nil, err
+	}
 	body := object{
 		"spec": c.Spec.Version, "id": id, "type": "work", "title": title, "text": c.text(said),
-		"owner": owner.object(), "asked": c.asked(), "priority": c.priority(), "state": "new",
+		"owner": owner.object(), "asked": asked, "priority": c.priority(), "state": "new",
 		"carried": object{"by": c.draft.actor.object(), "from": c.source(c.key), "sha256": digest(c.entry)},
 	}
 	if c.entry["kind"] == "review" {
@@ -306,14 +336,20 @@ func (c *carrying) body() (object, error) {
 		body["subject"] = strings.TrimSpace(text(change["repo"]) + " " + text(change["head"]))
 	}
 	state := text(c.entry["state"])
-	if c.table.States[state] == "claimed" {
+	if state != "posted" && state != "new" {
 		if claim := c.claim(); claim != nil {
 			body["state"], body["claim"] = "claimed", claim
-		} else if isEmpty(c.entry["claimed_by"]) {
+		} else if state == "claimed" && isEmpty(c.entry["claimed_by"]) {
 			c.leave("state", "claimed there, and nothing says by whom: the issue is new")
 		}
 	}
 	children := object{}
+	if waits := c.table.Entries[c.key].Waits; waits != nil {
+		for i, w := range *waits {
+			child := c.waiting(w, i, body)
+			children[text(child["id"])] = child
+		}
+	}
 	for _, field := range sorted(c.entry) {
 		c.place(field, body, children)
 	}
@@ -321,11 +357,13 @@ func (c *carrying) body() (object, error) {
 		body["children"] = children
 	}
 	switch {
-	case state == "posted" || state == "new" || body["state"] == "claimed" || state == "claimed" && isEmpty(c.entry["claimed_by"]):
+	case state == "posted" || state == "new" || state == "claimed" && (body["state"] == "claimed" || isEmpty(c.entry["claimed_by"])):
 	case len(children) > 0:
-		c.leave("state", state+" there; here new, and held by the children that block it")
+		c.leave("state", fmt.Sprintf("%s there; here %s, and held by the children that block it", state, body["state"]))
+	case c.table.Entries[c.key].Waits != nil:
+		c.leave("state", fmt.Sprintf("%s there; here %s, and the table says that nothing holds it", state, body["state"]))
 	default:
-		c.leave("state", state+" there; here new, free to be claimed: no field of the table says what it waits for")
+		c.leave("state", fmt.Sprintf("%s there; here %s, and no field of the table says what it waits for", state, body["state"]))
 	}
 	if len(c.comments) > 0 {
 		body["comments"] = c.comments
@@ -364,6 +402,8 @@ func (c *carrying) place(field string, body, children object) {
 	}
 	switch {
 	case isEmpty(value), c.isFor(field), field == c.said:
+	case slices.Contains(c.table.Blockers, field) && c.table.Entries[c.key].Waits != nil:
+		c.comment(field, value)
 	case slices.Contains(c.table.Blockers, field):
 		child := c.blocker(field, body)
 		children[text(child["id"])] = child
@@ -375,6 +415,8 @@ func (c *carrying) place(field string, body, children object) {
 	case field == "body" && text(asObject(value)["text"]) != "":
 		c.rest(field, "text")
 	case field == "body" && text(value) != "":
+	case slices.Contains(c.table.Comments, allOthers):
+		c.comment(field, value)
 	default:
 		c.leave(field, "no place for it")
 	}
@@ -403,7 +445,7 @@ func (c *carrying) rest(field string, placed ...string) {
 	if len(rest) == 0 {
 		return
 	}
-	if slices.Contains(c.table.Comments, field) {
+	if slices.Contains(c.table.Comments, field) || slices.Contains(c.table.Comments, allOthers) {
 		c.comment(field, rest)
 		return
 	}
@@ -466,13 +508,29 @@ func (c *carrying) speak(said, at string) {
 	c.comments[c.id()] = object{"by": c.draft.actor.object(), "at": at, "text": c.text("From the old entry, " + said)}
 }
 
-func (c *carrying) blocker(field string, body object) object {
-	said := spoken(c.entry[field])
-	child := object{
+func (c *carrying) held(from string, body object) object {
+	return object{
 		"id": c.id(), "type": "work", "owner": body["owner"], "asked": body["asked"], "priority": body["priority"],
 		"state": "new", "blocks": true,
-		"carried": object{"by": c.draft.actor.object(), "from": c.source(c.key) + " " + field, "sha256": digest(c.entry)},
+		"carried": object{"by": c.draft.actor.object(), "from": c.source(c.key) + " " + from, "sha256": digest(c.entry)},
 	}
+}
+
+func (c *carrying) waiting(w Waiting, i int, body object) object {
+	child := c.held(fmt.Sprintf("waits %d", i+1), body)
+	child["title"], child["text"] = w.Title, c.text(cmp.Or(w.Text, w.Title))
+	if w.Answerer != "" {
+		child["type"], child["answerer"] = "question", w.Answerer
+	}
+	if len(w.Options) > 0 {
+		child["options"] = listed(w.Options)
+	}
+	return child
+}
+
+func (c *carrying) blocker(field string, body object) object {
+	said := spoken(c.entry[field])
+	child := c.held(field, body)
 	title := "Wait for: " + said
 	if name, asks, ok := strings.Cut(said, ":"); ok && c.table.People[name] != "" {
 		child["type"], child["answerer"] = "question", c.table.People[name]
@@ -493,7 +551,7 @@ func (c *carrying) line(said string) string {
 
 func (c *carrying) words() (title, said string) {
 	whole := strings.Join(strings.Fields(text(c.entry["title"])), " ")
-	title = c.line(whole)
+	title = c.line(cmp.Or(c.table.Entries[c.key].Title, whole))
 	if title != whole {
 		said = whole
 	}
@@ -574,15 +632,24 @@ func (c *carrying) actor(field string) (object, []string) {
 	return out, placed
 }
 
-func (c *carrying) asked() object {
+func (c *carrying) asked() (object, error) {
 	by, placed := c.actor("requested_by")
+	if name := c.table.Entries[c.key].AskedBy; name != "" {
+		role, err := c.role(name)
+		if err != nil {
+			return nil, fmt.Errorf("asked_by: %w", err)
+		}
+		by, placed = object{"role": role.object()}, nil
+	}
 	if len(by) == 0 {
 		by = c.draft.actor.object()
+		c.leave("requested_by", "it names nobody known who asked: who carried it stands as the asker")
 	}
-	if name := c.entry["requested_by"]; asObject(name) != nil {
+	name, comments := c.entry["requested_by"], slices.Contains(c.table.Comments, "requested_by") || slices.Contains(c.table.Comments, allOthers)
+	if asObject(name) != nil {
 		c.rest("requested_by", placed...)
-	} else if !isEmpty(name) && len(placed) == 0 {
-		c.leave("requested_by", "neither a role of the table nor a figaro: who carried it stands as the asker")
+	} else if text(name) != "" && len(placed) == 0 && comments {
+		c.comment("requested_by", name)
 	}
 	asked := object{"by": by, "at": c.moment()}
 	at, known := anyTime(c.entry["at"])
@@ -608,7 +675,7 @@ func (c *carrying) asked() object {
 			break
 		}
 	}
-	return asked
+	return asked, nil
 }
 
 func (c *carrying) isFor(field string) bool {

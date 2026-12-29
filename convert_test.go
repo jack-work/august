@@ -154,6 +154,11 @@ func TestOldEntriesAreCarriedOver(t *testing.T) {
 		t.Error("a dry run made forms")
 	}
 
+	other := old.Table
+	other.Entries = nil
+	if convert(t, d, from, other, false)["waits"].Table == dry["waits"].Table {
+		t.Error("two tables have one digest")
+	}
 	for key, one := range convert(t, d, from, old.Table, true) {
 		if one.Ref != "" || one.Skipped == "" && one.Problem == "" {
 			t.Errorf("%s was written and nobody had read it: %+v", key, one)
@@ -164,6 +169,9 @@ func TestOldEntriesAreCarriedOver(t *testing.T) {
 	}
 
 	old.Table.Read = read(dry)
+	if convert(t, d, from, old.Table, false)["waits"].Table != dry["waits"].Table {
+		t.Error("what was read changes the digest of the table")
+	}
 	written := convert(t, d, from, old.Table, true)
 	check(written, true)
 	if now, _ := forms.Read(ctx, from); !reflect.DeepEqual(now, was) {
@@ -222,6 +230,18 @@ func TestAnOldEntryThatChangesIsNamed(t *testing.T) {
 	}
 	if one := again["held-sieve"]; one.Ref == "" || one.Problem != "" {
 		t.Errorf("closed there with the name of its issue: %+v", one)
+	}
+}
+
+func TestEveryOtherFieldBecomesAComment(t *testing.T) {
+	d, _, old, from := openQueue(t)
+	old.Table.Comments = append(old.Table.Comments, "*")
+	one := convert(t, d, from, old.Table, false)["made-up"]
+	if one.Would == nil || slices.Contains(leftOf(one), "links") {
+		t.Fatalf("%+v", one)
+	}
+	if said := jsonOf(one.Would.Issue["comments"]); !strings.Contains(said, "https://example.invalid/x") {
+		t.Errorf("no links in %s", said)
 	}
 }
 

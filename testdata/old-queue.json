@@ -41,7 +41,30 @@
   ],
   "drop": [
    "reconciled"
-  ]
+  ],
+  "entries": {
+   "retold": {
+    "title": "Mend the roof",
+    "asked_by": "Old Reader",
+    "waits": [
+     {
+      "title": "Slate or straw?",
+      "text": "The north side.",
+      "answerer": "miller",
+      "options": [
+       "slate",
+       "straw"
+      ]
+     },
+     {
+      "title": "The ladder is here"
+     }
+    ]
+   },
+   "needs-nothing": {
+    "waits": []
+   }
+  }
  },
  "entries": [
   {
@@ -119,7 +142,8 @@
      }
     },
     "left": [
-     "claimed_by.at"
+     "claimed_by.at",
+     "requested_by"
     ]
    }
   },
@@ -142,6 +166,7 @@
     },
     "left": [
      "claimed_by",
+     "requested_by",
      "state"
     ]
    }
@@ -258,6 +283,7 @@
     },
     "left": [
      "change",
+     "requested_by",
      "requested_by.aria"
     ]
    }
@@ -329,7 +355,9 @@
       }
      }
     },
-    "left": []
+    "left": [
+     "requested_by"
+    ]
    }
   },
   {
@@ -358,7 +386,8 @@
      }
     },
     "left": [
-     "claimed_by"
+     "claimed_by",
+     "requested_by"
     ]
    }
   },
@@ -391,7 +420,8 @@
     "left": [
      "claimed_by.branch",
      "claimed_by.role",
-     "owner.desk"
+     "owner.desk",
+     "requested_by"
     ]
    }
   },
@@ -413,7 +443,8 @@
      }
     },
     "left": [
-     "claimed_by"
+     "claimed_by",
+     "requested_by"
     ]
    }
   },
@@ -429,6 +460,7 @@
      "state": "new"
     },
     "left": [
+     "requested_by",
      "state"
     ]
    }
@@ -445,7 +477,9 @@
     "issue": {
      "text": "The yard too."
     },
-    "left": [],
+    "left": [
+     "requested_by"
+    ],
     "comments": []
    }
   },
@@ -471,7 +505,8 @@
      "body",
      "id",
      "parent",
-     "priority"
+     "priority",
+     "requested_by"
     ]
    }
   },
@@ -488,6 +523,7 @@
      "state": "new"
     },
     "left": [
+     "requested_by",
      "state"
     ],
     "children": [
@@ -509,6 +545,121 @@
    },
    "want": {
     "problem": "in detail"
+   }
+  },
+  {
+   "key": "retold",
+   "entry": {
+    "title": "ROOF: see below, slate or straw, north side first and so on",
+    "state": "blocked",
+    "owner": "lead",
+    "detail": "It leaks.",
+    "blocked_on": "(1) The miller: slate or straw (2) a ladder"
+   },
+   "want": {
+    "issue": {
+     "title": "Mend the roof",
+     "text": "ROOF: see below, slate or straw, north side first and so on\n\nIt leaks.",
+     "asked": {
+      "by": {
+       "role": {
+        "form": "$reader",
+        "name": "Mill Reader"
+       },
+       "figaro": null
+      }
+     }
+    },
+    "left": [
+     "state"
+    ],
+    "comments": [
+     "From the old entry, blocked_on:\n\n(1) The miller: slate or straw (2) a ladder"
+    ],
+    "children": [
+     {
+      "type": "question",
+      "title": "Slate or straw?",
+      "text": "The north side.",
+      "answerer": "miller",
+      "options": [
+       "slate",
+       "straw"
+      ],
+      "blocks": true,
+      "asked": {
+       "by": {
+        "role": {
+         "form": "$reader",
+         "name": "Mill Reader"
+        }
+       }
+      }
+     },
+     {
+      "type": "work",
+      "title": "The ladder is here",
+      "text": "The ladder is here",
+      "blocks": true
+     }
+    ]
+   }
+  },
+  {
+   "key": "needs-nothing",
+   "entry": {
+    "title": "Go on",
+    "state": "blocked",
+    "owner": "lead",
+    "requested_by": {
+     "role": "lead"
+    },
+    "blocked_on": "this move"
+   },
+   "want": {
+    "issue": {
+     "state": "new"
+    },
+    "left": [
+     "state"
+    ],
+    "comments": [
+     "From the old entry, blocked_on:\n\nthis move"
+    ],
+    "children": []
+   }
+  },
+  {
+   "key": "held-and-waits",
+   "entry": {
+    "title": "Paint the door",
+    "state": "blocked",
+    "owner": "lead",
+    "requested_by": {
+     "role": "lead"
+    },
+    "blocked_on": "dry weather",
+    "claimed_by": {
+     "role": "lead",
+     "lease_until": "2026-01-07T12:00:00Z"
+    }
+   },
+   "want": {
+    "issue": {
+     "state": "claimed",
+     "claim": {
+      "until": "2026-01-07T12:00:00Z"
+     }
+    },
+    "left": [
+     "state"
+    ],
+    "children": [
+     {
+      "type": "work",
+      "title": "Wait for: dry weather"
+     }
+    ]
    }
   }
  ]

@@ -469,7 +469,9 @@ func defineConvert(c *call) func(context.Context) error {
 			return err
 		}
 		var carry, there, closed, stopped int
+		var names string
 		err = c.desk.Convert(ctx, *from, table, *write, func(one august.Carried) {
+			names = one.Table
 			switch {
 			case one.Problem != "":
 				stopped++
@@ -505,7 +507,7 @@ func defineConvert(c *call) func(context.Context) error {
 			if *write {
 				what = "carried"
 			}
-			fmt.Fprintf(c.out, "%d %s, %d carried before, %d closed there, %d stopped\n", carry, what, there, closed, stopped)
+			fmt.Fprintf(c.out, "%d %s, %d carried before, %d closed there, %d stopped; table %s\n", carry, what, there, closed, stopped, names)
 		}
 		if stopped > 0 {
 			return found(stopped)
@@ -524,6 +526,10 @@ The table is JSON:
   text        old fields that go into the text, in this order, after body
   comments    old fields that become comments; one that is under text too is the text only where nothing before it says any
   blockers    old fields that name what the work waits for: each becomes a child that blocks
+              "*" stands for every field no other list names
   drop        old fields that stay behind; still listed as left
+  entries     entry: what a person says of it. title: a better line, the old one stays in the text; asked_by: a role;
+              waits: the children that block, each with title, text and for a question answerer and options, in place of those
+              made from the blockers, which become a comment
   read        entry: the digest the dry run showed (--json). --write carries nothing else
 Each entry is printed when it is done; with --json one object after another. Exit 3: an entry was not carried, or changed since.`
