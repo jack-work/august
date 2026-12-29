@@ -228,7 +228,7 @@ func (c *call) told(ctx context.Context, ref string, err error) error {
 		return fmt.Errorf("it is written, %s, and does not read: %w", ref, err)
 	}
 	if c.json {
-		c.print(v)
+		c.print(c.desk.Spec.EncodeView(v))
 		return nil
 	}
 	fmt.Fprintln(c.out, line(v))

@@ -29,7 +29,7 @@ type IndexReport struct {
 const indexNamed = namedAs + "index "
 
 func (d *Desk) pointer(ctx context.Context, role string) (string, error) {
-	b, err := d.Forms.Read(ctx, role)
+	b, err := d.forms().Read(ctx, role)
 	if errors.Is(err, ErrNoForm) {
 		return "", nil
 	}
@@ -50,7 +50,7 @@ func (d *Desk) follow(ctx context.Context, before World, touched []string) {
 	}
 	for _, form := range touched {
 		note(before[form])
-		b, err := d.Forms.Read(ctx, form)
+		b, err := d.forms().Read(ctx, form)
 		if err != nil {
 			d.Behind = append(d.Behind, fmt.Errorf("the index was not looked at: %w", err))
 			return
@@ -85,7 +85,7 @@ func (d *Desk) issuesOn(keys object) map[string]object {
 
 func (d *Desk) index(ctx context.Context, index, owner string, forms []string, whole, write bool) ([]string, error) {
 	for range tries {
-		board, err := d.Forms.Read(ctx, index)
+		board, err := d.forms().Read(ctx, index)
 		if err != nil {
 			return nil, err
 		}
@@ -142,7 +142,7 @@ func (d *Desk) index(ctx context.Context, index, owner string, forms []string, w
 		if len(next) == 0 {
 			delete(asObject(keys[d.Spec.IndexKey]), "issues")
 		}
-		err = d.Forms.Write(ctx, index, board, keys)
+		err = d.forms().Write(ctx, index, board, keys)
 		if !errors.Is(err, ErrMoved) {
 			return differs, err
 		}
@@ -159,7 +159,7 @@ func (d *Desk) isCopy(ctx context.Context, form string, keys object, boards map[
 	above, seen := boards[up]
 	if !seen {
 		var err error
-		if above, err = d.Forms.Read(ctx, up); errors.Is(err, ErrNoForm) {
+		if above, err = d.forms().Read(ctx, up); errors.Is(err, ErrNoForm) {
 			return false, nil
 		} else if err != nil {
 			return false, err
@@ -227,7 +227,7 @@ func (d *Desk) entry(ctx context.Context, form, id string, keys, body, old objec
 }
 
 func (d *Desk) closedAt(ctx context.Context, form, id string, now time.Time) time.Time {
-	log, err := d.Forms.History(ctx, form)
+	log, err := d.forms().History(ctx, form)
 	if err != nil {
 		return now
 	}
@@ -262,7 +262,7 @@ func (d *Desk) Index(ctx context.Context, owner string, do IndexWork) ([]IndexRe
 		}
 		pointed := index
 		if do == Make && index != "" {
-			if _, err := d.Forms.Read(ctx, index); errors.Is(err, ErrNoForm) {
+			if _, err := d.forms().Read(ctx, index); errors.Is(err, ErrNoForm) {
 				index = ""
 			} else if err != nil {
 				return nil, err
@@ -293,7 +293,7 @@ func (d *Desk) Index(ctx context.Context, owner string, do IndexWork) ([]IndexRe
 			}
 			differs = nil
 		}
-		b, err := d.Forms.Read(ctx, index)
+		b, err := d.forms().Read(ctx, index)
 		if err != nil {
 			return nil, err
 		}
@@ -303,7 +303,7 @@ func (d *Desk) Index(ctx context.Context, owner string, do IndexWork) ([]IndexRe
 }
 
 func (d *Desk) makeIndex(ctx context.Context, role Role) (string, error) {
-	return d.Forms.Mint(ctx, object{
+	return d.forms().Mint(ctx, object{
 		"name":          indexNamed + role.Name,
 		d.Spec.IndexKey: object{"spec": d.Spec.Version, "owner": role.object()},
 	})
@@ -313,7 +313,7 @@ func (d *Desk) point(ctx context.Context, role, was, index string) error {
 	var err error
 	for range tries {
 		var b Board
-		if b, err = d.Forms.Read(ctx, role); err != nil {
+		if b, err = d.forms().Read(ctx, role); err != nil {
 			return err
 		}
 		if now := text(b.Keys[d.Spec.PointerKey]); now != was {
@@ -321,7 +321,7 @@ func (d *Desk) point(ctx context.Context, role, was, index string) error {
 		}
 		keys := maps.Clone(b.Keys)
 		keys[d.Spec.PointerKey] = index
-		if err = d.Forms.Write(ctx, role, b, keys); !errors.Is(err, ErrMoved) {
+		if err = d.forms().Write(ctx, role, b, keys); !errors.Is(err, ErrMoved) {
 			return err
 		}
 	}
@@ -348,13 +348,13 @@ func (d *Desk) fleet(ctx context.Context, posts []Post, boards map[string]Board)
 		if len(differs) > 0 {
 			notes = append(notes, Break{"index_behind", index, fmt.Sprintf("%s: %s", p.Name, strings.Join(differs, " "))})
 		}
-		b, err := d.Forms.Read(ctx, index)
+		b, err := d.forms().Read(ctx, index)
 		if err != nil {
 			return nil, nil, err
 		}
 		breaks = append(breaks, d.Spec.Check(World{index: b.Keys}, nil).Breaks...)
 	}
-	indexes, err := d.Forms.Named(ctx, indexNamed)
+	indexes, err := d.forms().Named(ctx, indexNamed)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -363,7 +363,7 @@ func (d *Desk) fleet(ctx context.Context, posts []Post, boards map[string]Board)
 			notes = append(notes, Break{"second_index", l.Form, l.Name + ": its role does not point to it"})
 		}
 	}
-	texts, err := d.Forms.Named(ctx, namedAs+"text")
+	texts, err := d.forms().Named(ctx, namedAs+"text")
 	if err != nil {
 		return nil, nil, err
 	}

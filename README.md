@@ -77,6 +77,7 @@ _, err = c.Close(ctx, ref, sdk.Closing{Result: "done", Proof: "log", Value: "mil
 | part | what it does |
 |---|---|
 | [spec.json](spec.json) | fields, states, rights and limits as data; the command and the validator read it |
+| [proto/august/v1](proto/august/v1/issue.proto), `wire.go` | the stored shape as protobuf, and the way between it and the names of the command |
 | `spec.go`, `check.go`, `change.go` | read the spec, judge a set of forms, judge one change |
 | `desk.go`, `acts.go`, `view.go` | read forms, act on an issue, write it back under its version, list |
 | `index.go` | keep the index form of a role level with its issues |

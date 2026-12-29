@@ -25,7 +25,7 @@ func indexOf(t *testing.T, d *august.Desk, owner string) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	issues, _ := b.Keys["august_index"].(map[string]any)["issues"].(map[string]any)
+	issues, _ := d.Spec.Decode(b.Keys)["august_index"].(map[string]any)["issues"].(map[string]any)
 	return issues
 }
 

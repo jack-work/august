@@ -1,8 +1,10 @@
 # August: the spec of a work order
 
-Made from `spec.json` by `go test -run Page -update`; a test fails when the two differ. The tables are the file, the examples are the test fixtures. All names in them are made up.
+Made from `spec.json` by `go test -run Page -update`; a test fails when the two differ. The tables are the file, the examples are the test fixtures as they are stored. All names in them are made up.
 
 One issue is one figaro form, under the single key `august`. One key, because figaro checks a version for one key at a time: so each write is whole, or refused because someone else wrote first.
+
+The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto), and an issue is stored as protobuf's own JSON: an enum by its name (`NEW`, `WONT_DO`), a long text in a field of its own (`text_blob`), a child as `{"item": ...}` or `{"form": "@..."}`. The command shows and takes the same names in small letters, as the tables below have them. Who may change what, and the limits, stand in `spec.json`. A field that neither knows is refused.
 
 - **Names.** An issue is written `@form#id`. An inline item lives in its parent's `children` under its id. Moved out, it keeps the id, and the old place points to the new form, so an old name still leads to it.
 - **A copy.** A stop in the middle of moving an item out can leave a copy of it. The parent decides which of the two is the issue: nothing is written to the other, a list marks it, and `august repair` links or retires it.
@@ -250,16 +252,16 @@ Form `@00000000000000000000000000000a01`:
       "form": "@00000000000000000000000000000f01",
       "name": "Mill Lead"
     },
-    "priority": "next",
+    "priority": "NEXT",
     "spec": 1,
-    "state": "claimed",
-    "text": {
+    "state": "CLAIMED",
+    "text_blob": {
       "blob": "@00000000000000000000000000000c01",
       "bytes": 1400,
       "sha256": "3cda3adcc6911597c50e8272ec8b91ef1cc6c193f66a220219036a51557469ba"
     },
     "title": "The mill wheel stops at low water",
-    "type": "work"
+    "type": "WORK"
   }
 }
 ```
@@ -294,96 +296,85 @@ Form `@00000000000000000000000000000b01`:
     },
     "children": {
       "0000000000b2": {
-        "asked": {
-          "at": "2026-01-05T09:00:00Z",
-          "by": {
-            "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "role": {
-              "form": "@00000000000000000000000000000f01",
-              "name": "Mill Lead"
+        "item": {
+          "asked": {
+            "at": "2026-01-05T09:00:00Z",
+            "by": {
+              "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "role": {
+                "form": "@00000000000000000000000000000f01",
+                "name": "Mill Lead"
+              }
             }
-          }
-        },
-        "blocks": true,
-        "close": {
-          "by": {
-            "figaro": "cccccccccccccccccccccccccccccccc"
           },
-          "proof": {
-            "kind": "log",
-            "value": "mill/stones.log"
+          "blocks": true,
+          "close": {
+            "by": {
+              "figaro": "cccccccccccccccccccccccccccccccc"
+            },
+            "proof": {
+              "kind": "LOG",
+              "value": "mill/stones.log"
+            },
+            "result": "DONE"
           },
-          "result": "done"
-        },
-        "id": "0000000000b2",
-        "owner": {
-          "form": "@00000000000000000000000000000f01",
-          "name": "Mill Lead"
-        },
-        "priority": "next",
-        "state": "closed",
-        "text": "Done when the log shows it.",
-        "title": "Clean the stones",
-        "type": "work"
+          "id": "0000000000b2",
+          "owner": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          },
+          "priority": "NEXT",
+          "state": "CLOSED",
+          "text": "Done when the log shows it.",
+          "title": "Clean the stones",
+          "type": "WORK"
+        }
       },
       "0000000000b3": {
-        "after": [
-          "@00000000000000000000000000000b01#0000000000b2"
-        ],
-        "asked": {
-          "at": "2026-01-05T09:00:00Z",
-          "by": {
-            "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "role": {
-              "form": "@00000000000000000000000000000f01",
-              "name": "Mill Lead"
+        "item": {
+          "after": [
+            "@00000000000000000000000000000b01#0000000000b2"
+          ],
+          "asked": {
+            "at": "2026-01-05T09:00:00Z",
+            "by": {
+              "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "role": {
+                "form": "@00000000000000000000000000000f01",
+                "name": "Mill Lead"
+              }
             }
-          }
-        },
-        "blocks": true,
-        "id": "0000000000b3",
-        "owner": {
-          "form": "@00000000000000000000000000000f01",
-          "name": "Mill Lead"
-        },
-        "priority": "next",
-        "state": "new",
-        "text": "Done when the log shows it.",
-        "title": "Mend the sieve",
-        "type": "work"
+          },
+          "blocks": true,
+          "id": "0000000000b3",
+          "owner": {
+            "form": "@00000000000000000000000000000f01",
+            "name": "Mill Lead"
+          },
+          "priority": "NEXT",
+          "state": "NEW",
+          "text": "Done when the log shows it.",
+          "title": "Mend the sieve",
+          "type": "WORK"
+        }
       },
       "0000000000b4": {
         "form": "@00000000000000000000000000000b04"
       },
       "0000000000b5": {
-        "asked": {
-          "at": "2026-01-05T10:00:00Z",
-          "by": {
-            "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "role": {
-              "form": "@00000000000000000000000000000f01",
-              "name": "Mill Lead"
-            }
-          }
-        },
-        "blocks": true,
-        "close": {
-          "by": {
-            "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "role": {
-              "form": "@00000000000000000000000000000f02",
-              "name": "Mill Reader"
+        "item": {
+          "asked": {
+            "at": "2026-01-05T10:00:00Z",
+            "by": {
+              "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "role": {
+                "form": "@00000000000000000000000000000f01",
+                "name": "Mill Lead"
+              }
             }
           },
-          "proof": {
-            "kind": "log",
-            "value": "mill/reading-1.log"
-          },
-          "result": "done"
-        },
-        "comments": {
-          "0000000000b9": {
-            "at": "2026-01-05T11:00:00Z",
+          "blocks": true,
+          "close": {
             "by": {
               "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "role": {
@@ -391,21 +382,38 @@ Form `@00000000000000000000000000000b01`:
                 "name": "Mill Reader"
               }
             },
-            "text": "The lower stone still has grit at the rim."
-          }
-        },
-        "id": "0000000000b5",
-        "owner": {
-          "form": "@00000000000000000000000000000f02",
-          "name": "Mill Reader"
-        },
-        "priority": "next",
-        "state": "closed",
-        "subject": "mill/stones.log",
-        "text": "Done when the log shows it.",
-        "title": "Read the cleaning of the stones",
-        "type": "review",
-        "verdict": "changes"
+            "proof": {
+              "kind": "LOG",
+              "value": "mill/reading-1.log"
+            },
+            "result": "DONE"
+          },
+          "comments": {
+            "0000000000b9": {
+              "at": "2026-01-05T11:00:00Z",
+              "by": {
+                "figaro": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "role": {
+                  "form": "@00000000000000000000000000000f02",
+                  "name": "Mill Reader"
+                }
+              },
+              "text": "The lower stone still has grit at the rim."
+            }
+          },
+          "id": "0000000000b5",
+          "owner": {
+            "form": "@00000000000000000000000000000f02",
+            "name": "Mill Reader"
+          },
+          "priority": "NEXT",
+          "state": "CLOSED",
+          "subject": "mill/stones.log",
+          "text": "Done when the log shows it.",
+          "title": "Read the cleaning of the stones",
+          "type": "REVIEW",
+          "verdict": "CHANGES"
+        }
       }
     },
     "claim": {
@@ -447,7 +455,7 @@ Form `@00000000000000000000000000000b01`:
           }
         },
         "evidence": {
-          "kind": "log",
+          "kind": "LOG",
           "value": "mill/first-look.log"
         },
         "made": [
@@ -457,12 +465,12 @@ Form `@00000000000000000000000000000b01`:
         ]
       }
     },
-    "priority": "now",
+    "priority": "NOW",
     "spec": 1,
-    "state": "claimed",
+    "state": "CLAIMED",
     "text": "Ten sacks. Done when the store has them.",
     "title": "Grind the winter wheat",
-    "type": "work"
+    "type": "WORK"
   }
 }
 ```
@@ -489,12 +497,12 @@ Form `@00000000000000000000000000000b04`:
       "name": "Mill Lead"
     },
     "parent": "@00000000000000000000000000000b01#0000000000b1",
-    "priority": "next",
+    "priority": "NEXT",
     "spec": 1,
-    "state": "new",
+    "state": "NEW",
     "text": "Done when the log shows it.",
     "title": "Bring the sacks",
-    "type": "work"
+    "type": "WORK"
   }
 }
 ```
@@ -527,12 +535,12 @@ Form `@00000000000000000000000000000a02`:
         }
       },
       "proof": {
-        "kind": "answer",
+        "kind": "ANSWER",
         "option": "keep",
         "value": "Keep it, we may need it.",
         "where": "Telegram, 5 January 09:10"
       },
-      "result": "done"
+      "result": "DONE"
     },
     "id": "0000000000a2",
     "options": [
@@ -543,12 +551,12 @@ Form `@00000000000000000000000000000a02`:
       "form": "@00000000000000000000000000000f01",
       "name": "Mill Lead"
     },
-    "priority": "now",
+    "priority": "NOW",
     "spec": 1,
-    "state": "closed",
+    "state": "CLOSED",
     "text": "The buyer waits until Friday.",
     "title": "Sell the old stone or keep it?",
-    "type": "question"
+    "type": "QUESTION"
   }
 }
 ```

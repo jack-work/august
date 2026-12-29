@@ -1,0 +1,212 @@
+syntax = "proto3";
+
+// August: a work order as JSON on a figaro form.
+//
+// An issue form holds one Issue under the key "august", a long text one Blob
+// under "august_blob", the index of a role one Index under "august_index".
+// The JSON is protobuf's own, with the names written here: an enum by its
+// name, a time as 2026-01-05T08:00:00Z.
+//
+// What a .proto does not hold stands in spec.json: who changes what in which
+// state, what has to be there when, and the limits. A field named nowhere
+// here is an error in an issue of this version.
+package august.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/jack-work/august/gen/august/v1;augustv1";
+
+message Issue {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    WORK = 1;
+    REVIEW = 2;
+    QUESTION = 3;
+  }
+
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    NEW = 1;
+    CLAIMED = 2;
+    CLOSED = 3;
+  }
+
+  enum Priority {
+    PRIORITY_UNSPECIFIED = 0;
+    NOW = 1;
+    NEXT = 2;
+    LATER = 3;
+  }
+
+  enum Verdict {
+    VERDICT_UNSPECIFIED = 0;
+    PASS = 1;
+    CHANGES = 2;
+  }
+
+  // 1. An issue on a form of its own carries it, an inline item does not.
+  int32 spec = 1;
+  // 12 hex digits, given once.
+  string id = 2;
+  Type type = 3;
+  string title = 4;
+  // One of the two.
+  string text = 5;
+  BlobRef text_blob = 6 [json_name = "text_blob"];
+  Role owner = 7;
+  Asked asked = 8;
+  Priority priority = 9;
+  State state = 10;
+  // While CLAIMED. A claim whose time is over counts as NEW.
+  Claim claim = 11;
+  // While CLOSED.
+  Close close = 12;
+  // A review: what is to be read.
+  string subject = 13;
+  // A review that is done.
+  Verdict verdict = 14;
+  // A question: the person who has to answer, and what he can choose from.
+  string answerer = 15;
+  repeated string options = 16;
+  // @form#id, on a form of its own only.
+  string parent = 17;
+  // A child: false says that the parent's work goes on beside it.
+  optional bool blocks = 18;
+  // @form#id of what must be closed first.
+  repeated string after = 19;
+  google.protobuf.Timestamp not_before = 20 [json_name = "not_before"];
+  Carried carried = 21;
+  // By the child's id.
+  map<string, Child> children = 22;
+  // By an id of their own.
+  map<string, Praxis> praxis = 23;
+  map<string, Comment> comments = 24;
+
+  // Kept for the data of other tools, by the tool's name; not in use yet.
+  map<string, google.protobuf.Struct> ext = 100;
+}
+
+// One of the two.
+message Child {
+  Issue item = 1;
+  // The form the child lives on.
+  string form = 2;
+}
+
+// The form decides which role is meant, the name is for people.
+message Role {
+  string form = 1;
+  string name = 2;
+}
+
+message Actor {
+  Role role = 1;
+  string figaro = 2;
+  string person = 3;
+}
+
+message Asked {
+  Actor by = 1;
+  google.protobuf.Timestamp at = 2;
+  // The person whose wish it is.
+  string for = 3;
+}
+
+message Claim {
+  Actor by = 1;
+  google.protobuf.Timestamp until = 2;
+}
+
+message Close {
+  enum Result {
+    RESULT_UNSPECIFIED = 0;
+    DONE = 1;
+    WONT_DO = 2;
+    OBSOLETE = 3;
+    SUPERSEDED = 4;
+  }
+
+  Actor by = 1;
+  Result result = 2;
+  Proof proof = 3;
+  string superseded_by = 4 [json_name = "superseded_by"];
+}
+
+message Proof {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    COMMIT = 1;
+    LOG = 2;
+    PAGE = 3;
+    REASON = 4;
+    ANSWER = 5;
+  }
+
+  Kind kind = 1;
+  // One of the two.
+  string value = 2;
+  BlobRef value_blob = 3 [json_name = "value_blob"];
+  // An answer: where he said it, and which option he chose.
+  string where = 4;
+  string option = 5;
+}
+
+message Praxis {
+  Actor by = 1;
+  google.protobuf.Timestamp at = 2;
+  Proof evidence = 3;
+  repeated string made = 4;
+}
+
+message Comment {
+  Actor by = 1;
+  google.protobuf.Timestamp at = 2;
+  // One of the two.
+  string text = 3;
+  BlobRef text_blob = 4 [json_name = "text_blob"];
+}
+
+// The old entry an issue was made from.
+message Carried {
+  Actor by = 1;
+  string from = 2;
+  string sha256 = 3;
+}
+
+message BlobRef {
+  string blob = 1;
+  string sha256 = 2;
+  int32 bytes = 3;
+}
+
+message Blob {
+  int32 spec = 1;
+  string text = 2;
+}
+
+message Index {
+  int32 spec = 1;
+  Role owner = 2;
+  map<string, Entry> issues = 3;
+}
+
+message Entry {
+  string form = 1;
+  string parent = 2;
+  repeated string children = 3;
+  string title = 4;
+  Issue.Type type = 5;
+  Issue.State state = 6;
+  Actor holder = 7;
+  google.protobuf.Timestamp until = 8;
+  Issue.Priority priority = 9;
+  optional bool blocks = 10;
+  repeated string after = 11;
+  google.protobuf.Timestamp not_before = 12 [json_name = "not_before"];
+  string answerer = 13;
+  Close.Result result = 14;
+  Issue.Verdict verdict = 15;
+  google.protobuf.Timestamp asked_at = 16 [json_name = "asked_at"];
+  google.protobuf.Timestamp closed_at = 17 [json_name = "closed_at"];
+}

@@ -168,7 +168,7 @@ func example(t *testing.T, title string, w World, forms ...string) string {
 	t.Helper()
 	out := "\n## " + title + "\n"
 	for _, form := range forms {
-		body, err := json.MarshalIndent(w[form], "", "  ")
+		body, err := json.MarshalIndent(loadSpec(t).Encode(w[form]), "", "  ")
 		if err != nil {
 			t.Fatal(err)
 		}

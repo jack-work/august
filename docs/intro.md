@@ -1,8 +1,10 @@
 # August: the spec of a work order
 
-Made from `spec.json` by `go test -run Page -update`; a test fails when the two differ. The tables are the file, the examples are the test fixtures. All names in them are made up.
+Made from `spec.json` by `go test -run Page -update`; a test fails when the two differ. The tables are the file, the examples are the test fixtures as they are stored. All names in them are made up.
 
 One issue is one figaro form, under the single key `august`. One key, because figaro checks a version for one key at a time: so each write is whole, or refused because someone else wrote first.
+
+The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto), and an issue is stored as protobuf's own JSON: an enum by its name (`NEW`, `WONT_DO`), a long text in a field of its own (`text_blob`), a child as `{"item": ...}` or `{"form": "@..."}`. The command shows and takes the same names in small letters, as the tables below have them. Who may change what, and the limits, stand in `spec.json`. A field that neither knows is refused.
 
 - **Names.** An issue is written `@form#id`. An inline item lives in its parent's `children` under its id. Moved out, it keeps the id, and the old place points to the new form, so an old name still leads to it.
 - **A copy.** A stop in the middle of moving an item out can leave a copy of it. The parent decides which of the two is the issue: nothing is written to the other, a list marks it, and `august repair` links or retires it.

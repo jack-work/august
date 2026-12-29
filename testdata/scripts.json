@@ -5,7 +5,7 @@
     {"as": "lead", "run": ["claim", "@1"], "exit": 3, "has": ["wrong_party"]},
     {"as": "lane", "run": ["close", "@1", "--result", "done", "--proof", "reason:It looks fine."], "exit": 3, "has": ["bad_proof"]},
     {"as": "lane", "run": ["close", "@1#1", "--result", "done", "--proof", "log:mill/wheel.log"], "has": ["closed"]},
-    {"as": "lane", "run": ["show", "@1", "--json"], "has": ["\"result\": \"done\"", "\"for\": \"miller\""], "not": ["\"claim\":"]},
+    {"as": "lane", "run": ["show", "@1", "--json"], "has": ["\"result\": \"DONE\"", "\"for\": \"miller\""], "not": ["\"claim\":"]},
     {"as": "lead", "run": ["reopen", "@1"], "exit": 3, "has": ["without_why"]},
     {"as": "lane", "run": ["reopen", "@1", "--why", "It stopped again."], "exit": 3, "has": ["wrong_party"]},
     {"as": "lead", "run": ["reopen", "@1", "--why", "It stopped again."], "has": ["@1#1  new"]},

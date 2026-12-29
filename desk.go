@@ -151,7 +151,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 		for _, temp := range minted {
 			keys := renamed(after[temp], born).(object)
 			if !reflect.DeepEqual(bodies[temp], keys) {
-				form, err := d.Forms.Mint(ctx, keys)
+				form, err := d.forms().Mint(ctx, keys)
 				if err != nil {
 					return "", leftBehind(err, born, spare)
 				}
@@ -171,7 +171,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 			if reflect.DeepEqual(before[form], keys) {
 				continue
 			}
-			err := d.Forms.Write(ctx, form, boards[form], keys)
+			err := d.forms().Write(ctx, form, boards[form], keys)
 			if errors.Is(err, ErrMoved) {
 				moved = true
 				break
@@ -198,7 +198,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 
 func (d *Desk) retireAll(ctx context.Context, spare []string) {
 	for _, form := range spare {
-		b, err := d.Forms.Read(ctx, form)
+		b, err := d.forms().Read(ctx, form)
 		if err == nil && asObject(b.Keys[d.Spec.FormKey])["parent"] != nil {
 			_, err = d.Repair(ctx, form)
 		}
@@ -209,7 +209,7 @@ func (d *Desk) retireAll(ctx context.Context, spare []string) {
 }
 
 func (d *Desk) landed(ctx context.Context, form string, from uint64, want object) error {
-	got, err := d.Forms.Read(ctx, form)
+	got, err := d.forms().Read(ctx, form)
 	if err != nil {
 		return fmt.Errorf("%s was written and does not read: %w", form, err)
 	}
@@ -268,11 +268,11 @@ func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time,
 }
 
 func (d *Desk) who(ctx context.Context) (Caller, []Post, error) {
-	caller, err := d.Forms.Caller(ctx)
+	caller, err := d.forms().Caller(ctx)
 	if err != nil {
 		return caller, nil, err
 	}
-	posts, err := d.Forms.Posts(ctx)
+	posts, err := d.forms().Posts(ctx)
 	caller.Roles = nil
 	for _, p := range posts {
 		if caller.Figaro != "" && p.Holder == caller.Figaro {
@@ -381,7 +381,7 @@ func (d *Desk) load(ctx context.Context, refs []string, texts bool) (map[string]
 }
 
 func (d *Desk) fetch(ctx context.Context, form string, boards map[string]Board) (Board, error) {
-	b, err := d.Forms.Read(ctx, form)
+	b, err := d.forms().Read(ctx, form)
 	if err != nil {
 		return b, fmt.Errorf("%s: %w", form, err)
 	}

@@ -163,7 +163,7 @@ type Writing struct {
 }
 
 func (d *Desk) past(ctx context.Context, form string, boards map[string]Board, roles Roles) ([]Break, error) {
-	log, err := d.Forms.History(ctx, form)
+	log, err := d.forms().History(ctx, form)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +217,7 @@ func (d *Desk) firstsOf(ctx context.Context, log []Writing) (World, error) {
 }
 
 func (d *Desk) first(ctx context.Context, form string) (object, error) {
-	log, err := d.Forms.History(ctx, form)
+	log, err := d.forms().History(ctx, form)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +240,7 @@ func (d *Desk) judgesPast(rule string, is Writing) bool {
 }
 
 func (d *Desk) issues(ctx context.Context) ([]string, error) {
-	listed, err := d.Forms.Named(ctx, namedAs)
+	listed, err := d.forms().Named(ctx, namedAs)
 	var out []string
 	for _, l := range listed {
 		if idShape.MatchString(strings.TrimPrefix(l.Name, namedAs)) {

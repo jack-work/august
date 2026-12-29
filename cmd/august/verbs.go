@@ -248,7 +248,7 @@ func (c *call) tree(ctx context.Context, ref string) error {
 		return err
 	}
 	if c.json {
-		c.print(v)
+		c.print(c.desk.Spec.EncodeView(v))
 		return nil
 	}
 	fmt.Fprintln(c.out, line(v))
@@ -265,7 +265,7 @@ func defineShow(c *call) func(context.Context) error {
 			return err
 		}
 		if c.json {
-			c.print(v)
+			c.print(c.desk.Spec.EncodeView(v))
 			return nil
 		}
 		fmt.Fprint(c.out, page(v))
@@ -290,6 +290,9 @@ func defineList(c *call) func(context.Context) error {
 			return err
 		}
 		if c.json {
+			for i, v := range l.Issues {
+				l.Issues[i] = c.desk.Spec.EncodeView(v)
+			}
 			c.print(l)
 			return nil
 		}

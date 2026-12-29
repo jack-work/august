@@ -108,7 +108,7 @@ func (d *Desk) Convert(ctx context.Context, from string, table Table, write bool
 			return fmt.Errorf("%w: the table makes the state %q into %q; it is new, claimed or closed", ErrInput, old, to)
 		}
 	}
-	board, err := d.Forms.Read(ctx, form)
+	board, err := d.forms().Read(ctx, form)
 	if err != nil {
 		return err
 	}
@@ -221,7 +221,7 @@ func (d *Desk) carriedAlready(ctx context.Context) (map[string]carriedOver, erro
 	}
 	out, copies := map[string]carriedOver{}, map[string]carriedOver{}
 	for _, form := range forms {
-		b, err := d.Forms.Read(ctx, form)
+		b, err := d.forms().Read(ctx, form)
 		if err != nil {
 			return nil, err
 		}
