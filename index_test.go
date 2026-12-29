@@ -65,6 +65,10 @@ func TestTheIndexFollowsEachChange(t *testing.T) {
 	if got := entry("Mill Lead", inline); got["until"] == nil || got["holder"].(map[string]any)["figaro"] == nil {
 		t.Errorf("a claim: %v", got)
 	}
+	must(t)(d.Comment(ctx, inline, "The brush is worn."))
+	if got := entry("Mill Lead", inline); got["comments"] != 1.0 {
+		t.Errorf("a comment is not seen in the index: %v", got)
+	}
 	moved := must(t)(d.MoveOut(ctx, inline))
 	if got := entry("Mill Lead", moved); got["form"] != moved[:33] || got["parent"] != root {
 		t.Errorf("moved out: %v", got)

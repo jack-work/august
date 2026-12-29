@@ -131,7 +131,8 @@
       {"name": "result", "kind": "enum", "of": "results", "say": "close.result"},
       {"name": "verdict", "kind": "enum", "of": "verdicts", "say": "as in the issue"},
       {"name": "asked_at", "kind": "time", "required": true, "say": "asked.at"},
-      {"name": "closed_at", "kind": "time", "say": "when it was closed; it leaves the index some days later"}
+      {"name": "closed_at", "kind": "time", "say": "when it was closed; it leaves the index some days later"},
+      {"name": "comments", "kind": "count", "say": "how many it has, so that a new one is seen"}
     ],
     "praxis": [
       {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "who broke it up"},

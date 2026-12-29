@@ -20,6 +20,7 @@ import (
 
 	"github.com/jack-work/august"
 	"github.com/jack-work/august/internal/figaro"
+	client "github.com/jack-work/august/sdk"
 )
 
 const liveBinary = "AUGUST_LIVE_FIGARO"
@@ -449,5 +450,38 @@ func TestAnOldQueueIsCarriedOverOnAFigaro(t *testing.T) {
 	now, err := open("").Read(ctx, from)
 	if err != nil || !reflect.DeepEqual(now, was) {
 		t.Errorf("the old queue was changed, err %v", err)
+	}
+}
+
+func TestTheGoPackageOnAFigaro(t *testing.T) {
+	h := liveFigaro(t)
+	ctx := context.Background()
+	h.seat(t, "Mill Lead", "lead")
+	c, err := client.Open(client.Options{Socket: h.socket, Person: "miller"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := c.New(ctx, client.Order{Owner: "Mill Lead", Title: "The wheel stops", Text: "Done when it turns."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Claim(ctx, ref, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := c.List(ctx, client.Filter{}); err != nil || len(l.Issues) != 1 || l.Issues[0].Standing != "claimed" {
+		t.Errorf("listed %+v, err %v; want the one claimed issue", l.Issues, err)
+	}
+	var refused *client.Refused
+	if _, err := c.Close(ctx, ref, client.Closing{Result: "done", Proof: "reason", Value: "It looks fine."}); !errors.As(err, &refused) {
+		t.Errorf("done without a proof: %v", err)
+	}
+	if _, err := c.Close(ctx, ref, client.Closing{Result: "done", Proof: "log", Value: "mill/wheel.log"}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := c.Show(ctx, ref); err != nil || v.Standing != "closed" {
+		t.Errorf("it stands %q, err %v", v.Standing, err)
+	}
+	if r, err := c.Validate(ctx, ref); err != nil || len(r.Breaks) > 0 || len(c.Behind()) > 0 {
+		t.Errorf("breaks %v, err %v", r.Breaks, err)
 	}
 }

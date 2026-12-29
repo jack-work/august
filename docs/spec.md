@@ -174,6 +174,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | entry | `verdict` | as in the issue: pass, changes | may be |
 | entry | `asked_at` | asked.at | always |
 | entry | `closed_at` | when it was closed; it leaves the index some days later | may be |
+| entry | `comments` | how many it has, so that a new one is seen | may be |
 
 ## What the validator names
 

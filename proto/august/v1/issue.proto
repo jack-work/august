@@ -209,4 +209,6 @@ message Entry {
   Issue.Verdict verdict = 15;
   google.protobuf.Timestamp asked_at = 16 [json_name = "asked_at"];
   google.protobuf.Timestamp closed_at = 17 [json_name = "closed_at"];
+  // How many it has, so that a new one is seen.
+  int32 comments = 18;
 }

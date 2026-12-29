@@ -216,6 +216,9 @@ func (d *Desk) entry(ctx context.Context, form, id string, keys, body, old objec
 	if children != nil {
 		out["children"] = children
 	}
+	if said := len(asObject(body["comments"])); said > 0 {
+		out["comments"] = said
+	}
 	if closing != nil {
 		out["closed_at"] = old["closed_at"]
 		if old["closed_at"] == nil {
