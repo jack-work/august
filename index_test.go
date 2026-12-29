@@ -84,6 +84,77 @@ func TestTheIndexFollowsEachChange(t *testing.T) {
 	if entry("Mill Lead", moved) != nil {
 		t.Error("a closed issue is still in the index after 8 days")
 	}
+	must(t)(d.Comment(ctx, moved, "Still clean."))
+	if entry("Mill Lead", moved) != nil {
+		t.Error("a comment brings an issue back that was closed 8 days ago")
+	}
+}
+
+func meanwhile(d *august.Desk, forms *fake.Forms, title string) {
+	forms.Meanwhile = func(f *fake.Forms) error {
+		f.Meanwhile = nil
+		_, err := d.New(ctx, august.Order{Title: title, Text: "Now."})
+		return err
+	}
+}
+
+func TestAnIssueMadeDuringARepairIsInTheIndex(t *testing.T) {
+	d, forms, root := open(t)
+	if _, err := d.Index(ctx, "Mill Lead", august.Make); err != nil {
+		t.Fatal(err)
+	}
+	writes := 0
+	forms.Meanwhile = func(*fake.Forms) error {
+		if writes++; writes == 2 {
+			return errors.New("the power went")
+		}
+		return nil
+	}
+	must(t)(d.Claim(ctx, root, 0))
+	meanwhile(d, forms, "Made during the repair")
+	if _, err := d.Index(ctx, "Mill Lead", august.Rebuild); err != nil {
+		t.Fatal(err)
+	}
+	if forms.Meanwhile != nil {
+		t.Fatal("the repair wrote nothing")
+	}
+	if got := indexOf(t, d, "Mill Lead"); len(got) != 2 {
+		t.Errorf("%d issues in the index, want 2", len(got))
+	}
+}
+
+func TestAnIssueMadeWhileTheIndexIsMadeIsInIt(t *testing.T) {
+	d, forms, _ := open(t)
+	meanwhile(d, forms, "Made during the first filling")
+	fill := forms.Meanwhile
+	forms.Meanwhile = func(f *fake.Forms) error {
+		if err := fill(f); err != nil {
+			return err
+		}
+		meanwhile(d, forms, "Made while the role is pointed to it")
+		return nil
+	}
+	if _, err := d.Index(ctx, "Mill Lead", august.Make); err != nil {
+		t.Fatal(err)
+	}
+	if got := indexOf(t, d, "Mill Lead"); len(got) != 3 || forms.Meanwhile != nil {
+		t.Errorf("%d issues in the index, want 3", len(got))
+	}
+}
+
+func TestAnIndexThatIsGoneIsMadeAgain(t *testing.T) {
+	d, forms, _ := open(t)
+	b, _ := forms.Read(ctx, roleForm(1))
+	b.Keys["august-index"] = "@" + strings.Repeat("9", 32)
+	if err := forms.Put(roleForm(1), b.Keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Index(ctx, "Mill Lead", august.Make); err != nil {
+		t.Fatal(err)
+	}
+	if got := indexOf(t, d, "Mill Lead"); len(got) != 1 {
+		t.Errorf("%d issues in the index, want 1", len(got))
+	}
 }
 
 func TestAnIndexThatIsBehindIsNamedAndRepaired(t *testing.T) {

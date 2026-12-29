@@ -89,6 +89,11 @@ func (d *Desk) index(ctx context.Context, index, owner string, forms []string, w
 		if err != nil {
 			return nil, err
 		}
+		if whole {
+			if forms, err = d.issues(ctx); err != nil {
+				return nil, err
+			}
+		}
 		held := asObject(board.Keys[d.Spec.IndexKey])
 		if held == nil || asObject(held["owner"])["form"] != owner {
 			return nil, fmt.Errorf("%s is no index of %s", index, owner)
@@ -117,7 +122,7 @@ func (d *Desk) index(ctx context.Context, index, owner string, forms []string, w
 			}
 			for id, body := range d.issuesOn(b.Keys) {
 				if asObject(body["owner"])["form"] == owner {
-					next[id] = d.entry(ctx, form, id, b.Keys, body, asObject(old[id]), now, whole)
+					next[id] = d.entry(ctx, form, id, b.Keys, body, asObject(old[id]), now)
 				}
 			}
 			for id, child := range asObject(asObject(b.Keys[d.Spec.FormKey])["children"]) {
@@ -189,7 +194,7 @@ func (d *Desk) expire(issues object, now time.Time) {
 	maps.DeleteFunc(issues, func(_ string, entry any) bool { return d.isOver(entry, now) })
 }
 
-func (d *Desk) entry(ctx context.Context, form, id string, keys, body, old object, now time.Time, look bool) object {
+func (d *Desk) entry(ctx context.Context, form, id string, keys, body, old object, now time.Time) object {
 	root := asObject(keys[d.Spec.FormKey])
 	claim, closing := asObject(body["claim"]), asObject(body["close"])
 	out := object{"form": form, "asked_at": asObject(body["asked"])["at"]}
@@ -214,10 +219,7 @@ func (d *Desk) entry(ctx context.Context, form, id string, keys, body, old objec
 	if closing != nil {
 		out["closed_at"] = old["closed_at"]
 		if old["closed_at"] == nil {
-			out["closed_at"] = now.Format(time.RFC3339)
-			if look {
-				out["closed_at"] = d.closedAt(ctx, form, id, now).Format(time.RFC3339)
-			}
+			out["closed_at"] = d.closedAt(ctx, form, id, now).Format(time.RFC3339)
 		}
 	}
 	maps.DeleteFunc(out, func(_ string, value any) bool { return value == nil })
@@ -252,15 +254,19 @@ func (d *Desk) Index(ctx context.Context, owner string, do IndexWork) ([]IndexRe
 		}
 		roles = []Role{role}
 	}
-	forms, err := d.issues(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var out []IndexReport
 	for _, role := range roles {
 		index, err := d.pointer(ctx, role.Form)
 		if err != nil {
 			return nil, err
+		}
+		pointed := index
+		if do == Make && index != "" {
+			if _, err := d.Forms.Read(ctx, index); errors.Is(err, ErrNoForm) {
+				index = ""
+			} else if err != nil {
+				return nil, err
+			}
 		}
 		switch {
 		case do == Make && index != "":
@@ -274,13 +280,16 @@ func (d *Desk) Index(ctx context.Context, owner string, do IndexWork) ([]IndexRe
 		case index == "":
 			continue
 		}
-		differs, err := d.index(ctx, index, role.Form, forms, true, do != Compare)
+		differs, err := d.index(ctx, index, role.Form, nil, true, do != Compare)
 		if err != nil {
-			return nil, fmt.Errorf("the index of %s: %w", role.Name, err)
+			return nil, fmt.Errorf("the index %s of %s: %w", index, role.Name, err)
 		}
 		if do == Make {
-			if err := d.point(ctx, role.Form, index); err != nil {
+			if err := d.point(ctx, role.Form, pointed, index); err != nil {
 				return nil, fmt.Errorf("the index form %s is made and %s does not point to it: %w", index, role.Name, err)
+			}
+			if _, err := d.index(ctx, index, role.Form, nil, true, true); err != nil {
+				return nil, fmt.Errorf("%s points to its index and that may lack the newest issues (august index --owner %s --repair): %w", role.Name, role.Form, err)
 			}
 			differs = nil
 		}
@@ -300,12 +309,15 @@ func (d *Desk) makeIndex(ctx context.Context, role Role) (string, error) {
 	})
 }
 
-func (d *Desk) point(ctx context.Context, role, index string) error {
+func (d *Desk) point(ctx context.Context, role, was, index string) error {
 	var err error
 	for range tries {
 		var b Board
 		if b, err = d.Forms.Read(ctx, role); err != nil {
 			return err
+		}
+		if now := text(b.Keys[d.Spec.PointerKey]); now != was {
+			return fmt.Errorf("another gave it the index %s meanwhile", now)
 		}
 		keys := maps.Clone(b.Keys)
 		keys[d.Spec.PointerKey] = index
@@ -318,10 +330,6 @@ func (d *Desk) point(ctx context.Context, role, index string) error {
 
 func (d *Desk) fleet(ctx context.Context, posts []Post, boards map[string]Board) ([]Break, []Break, error) {
 	var notes, breaks []Break
-	forms, err := d.issues(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
 	pointed := map[string]bool{}
 	for _, p := range posts {
 		index, err := d.pointer(ctx, p.Form)
@@ -332,7 +340,7 @@ func (d *Desk) fleet(ctx context.Context, posts []Post, boards map[string]Board)
 			continue
 		}
 		pointed[index] = true
-		differs, err := d.index(ctx, index, p.Form, forms, true, false)
+		differs, err := d.index(ctx, index, p.Form, nil, true, false)
 		if err != nil {
 			notes = append(notes, Break{"index_behind", index, err.Error()})
 			continue
