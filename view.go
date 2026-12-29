@@ -183,7 +183,7 @@ func (d *Desk) past(ctx context.Context, form string, boards map[string]Board, r
 		moved := asObject(is.Keys[d.Spec.FormKey])["parent"] != nil
 		for n, role := range append(slices.Clone(is.By.Roles), Role{}) {
 			var found []Break
-			for _, b := range d.Spec.CheckChange(before, after, roles, firsts, Actor{Role: role, Figaro: is.By.Figaro, Person: is.By.Person}, is.At).Breaks {
+			for _, b := range d.Spec.CheckChange(before, after, roles, firsts, Actor{Role: role, Figaro: is.By.Figaro, Person: is.By.Person, Held: is.By.Roles}, is.At).Breaks {
 				if d.judgesPast(b.Rule, is) && !(i == 0 && moved && (b.Rule == "no_such_step" || b.Rule == "wrong_name")) {
 					b.At = fmt.Sprintf("%s version %d", b.At, is.Version)
 					found = append(found, b)

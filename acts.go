@@ -267,6 +267,9 @@ func (d *Desk) Claim(ctx context.Context, ref string, hours int) (string, error)
 		hours = d.Spec.Limits.ClaimHours
 	}
 	return d.act(ctx, ref, nil, func(dr *draft, body object) error {
+		if body["state"] == "review" {
+			return fmt.Errorf("%w: it waits for a reader: august close passes it, august send-back returns it to its holder", ErrInput)
+		}
 		body["state"] = "claimed"
 		until := dr.now.Add(time.Duration(hours) * time.Hour)
 		body["claim"] = object{"by": dr.actor.object(), "until": until.Format(time.RFC3339)}
@@ -276,12 +279,36 @@ func (d *Desk) Claim(ctx context.Context, ref string, hours int) (string, error)
 
 func (d *Desk) GiveUp(ctx context.Context, ref, comment string) (string, error) {
 	return d.act(ctx, ref, nil, func(dr *draft, body object) error {
-		if body["state"] != "claimed" {
+		if body["state"] != "claimed" && body["state"] != "review" {
 			return fmt.Errorf("%w: it is %s, not claimed", ErrInput, body["state"])
 		}
 		body["state"] = "new"
 		delete(body, "claim")
+		delete(body, "offered")
 		dr.say(body, comment)
+		return nil
+	})
+}
+
+func (d *Desk) Review(ctx context.Context, ref, proof, value, comment string) (string, error) {
+	return d.act(ctx, ref, nil, func(dr *draft, body object) error {
+		body["state"] = "review"
+		body["offered"] = object{"kind": proof, "value": dr.text(value)}
+		dr.say(body, comment)
+		return nil
+	})
+}
+
+func (d *Desk) SendBack(ctx context.Context, ref, why string) (string, error) {
+	return d.act(ctx, ref, nil, func(dr *draft, body object) error {
+		if body["state"] != "review" {
+			return fmt.Errorf("%w: it is %s, not in review", ErrInput, body["state"])
+		}
+		body["state"] = "claimed"
+		until := dr.now.Add(time.Duration(d.Spec.Limits.ClaimHours) * time.Hour)
+		within(body, "claim")["until"] = until.Format(time.RFC3339)
+		delete(body, "offered")
+		dr.say(body, why)
 		return nil
 	})
 }
@@ -305,7 +332,14 @@ func (d *Desk) Close(ctx context.Context, ref string, c Closing) (string, error)
 		if body["state"] == "closed" {
 			return fmt.Errorf("%w: it is closed already", ErrInput)
 		}
+		read := body["state"] == "review" && c.Result == "done"
 		proof := object{"kind": c.Proof, "value": dr.text(c.Value)}
+		if c.Proof == "" {
+			if !read {
+				return fmt.Errorf("%w: say what proves it, --proof", ErrInput)
+			}
+			proof = maps.Clone(asObject(body["offered"]))
+		}
 		if c.Where != "" {
 			proof["where"] = c.Where
 		}
@@ -320,8 +354,12 @@ func (d *Desk) Close(ctx context.Context, ref string, c Closing) (string, error)
 			}
 			closing["superseded_by"] = at
 		}
+		if read {
+			closing["work_by"] = asObject(body["claim"])["by"]
+		}
 		body["state"], body["close"] = "closed", closing
 		delete(body, "claim")
+		delete(body, "offered")
 		if c.Verdict != "" {
 			body["verdict"] = c.Verdict
 		}
@@ -440,6 +478,7 @@ func (d *Desk) Repair(ctx context.Context, ref string) (string, error) {
 
 func (d *draft) retire(body object, instead string) {
 	delete(body, "claim")
+	delete(body, "offered")
 	body["state"] = "closed"
 	body["close"] = object{
 		"by": d.actor.object(), "result": "superseded", "superseded_by": instead,

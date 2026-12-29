@@ -12,6 +12,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 - **Worked out, never stored.** Blocked: a child with `blocks` is open. Waiting: something in `after` is open. A blocking child counts as at least as urgent as its parent. A claim that ran out counts as new.
 - **Praxis** breaks an issue up into children on evidence: a commit, a log, a page or a sentence. The evidence stays with the issue, and it is made again whenever new evidence shows that more is needed, also when the issue has children or is claimed. One plain item or one review needs none; two at once do.
 - **Another try is another child.** Each attempt is a child with its own claim, log and result. A failed one is closed as superseded by the next, with its log as the proof.
+- **Review** is a state for one reading. The holder gives what is to be read, his claim stands still, and anybody but him reads it: who closes it passes it and names him as who did the work, who sends it back says why, and he goes on under a new term. No successor in the role he claimed for may read it either. Two readings side by side, or a reading with a claim of its own, are child issues of type review.
 - **Long texts** live on a form of their own, written once, named with length and sha256. Not in a file beside it: the text then stands wherever its issue stands, under the same rights, and needs no commit.
 - **Who a party is.** Seats change hands. A role is written with its name and the id of its form; the id decides, for figaro lets two roles bear one name. One who is written down with a role stands for the role: whoever holds it now may do what he could, and he himself no longer. One without a role stands for that figaro alone; what such a figaro asked, the owner may change in its place.
 - **A role that is gone** answers for nothing. The validator names its open issues, and who asked for one, or a person, gives it to another role, with a comment that says why. A role with a new name keeps its issues.
@@ -34,14 +35,15 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | `asked` | who made it, and when | always | never |
 | `answerer` | the person who has to answer, by name | always with type question | asker, owner; while new or claimed |
 | `options` | the answers to choose from | may be, with type question | asker; while new |
-| `priority` | how urgent: now, next, later | always | asker; while new or claimed |
-| `state` | where it stands: new, claimed, closed | always | only by: claim, give up, close, answer, take out, reopen |
-| `claim` | who works on it, and until when | always with state claimed | only by: claim, renew, give up, close, answer, take out |
-| `close` | result, proof and who closed it | always with state closed | only by: close, answer, take out, reopen |
+| `priority` | how urgent: now, next, later | always | asker; while new or claimed or review |
+| `state` | where it stands: new, claimed, review, closed | always | only by: claim, give up, review, pass, send back, take back, close, answer, take out, reopen |
+| `claim` | who works on it, and until when | always with state claimed or review | only by: claim, renew, give up, pass, send back, take back, close, answer, take out |
+| `offered` | what the holder gives to be read; it proves the work when it passes | always with state review | only by: give up, review, pass, send back, take back, take out |
+| `close` | result, proof and who closed it | always with state closed | only by: pass, close, answer, take out, reopen |
 | `subject` | what is to be read: a commit, a span, a page | always with type review | asker; while new |
 | `verdict` | what the reviewer found: pass, changes | always with result done, state closed, type review | only by: close, reopen |
 | `parent` | the issue it is a child of; an inline item needs none | may be, with place root or child | never |
-| `blocks` | true: the parent's work cannot go on before it is closed | always with place child or inline | asker, owner, parent_holder; while new or claimed |
+| `blocks` | true: the parent's work cannot go on before it is closed | always with place child or inline | asker, owner, parent_holder; while new or claimed or review |
 | `after` | issues that must be closed before it is claimed; none: side by side | may be | asker, owner, holder, parent_holder; while new or claimed |
 | `not_before` | it is not claimed before this time | may be | asker, owner; while new or claimed |
 | `carried` | the old entry it was made from; only then may another stand as the asker | may be | never |
@@ -63,6 +65,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 |---|---|
 | new | nobody works on it; a claim that has run out counts as new |
 | claimed | one holder works on it until the claim runs out |
+| review | the holder is done and waits for a reader; his claim stands still and does not run out |
 | closed | it has a result and a proof |
 
 ## Actions
@@ -71,17 +74,21 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 |---|---|---|---|---|
 | claim | new | claimed | anyone | take it; refused before not_before and while something in after is open |
 | renew | claimed | claimed | holder | keep it for another term |
-| give up | claimed | new | holder, owner | hand it back |
+| give up | claimed, review | new | holder, owner | hand it back |
+| review | claimed, review | review | holder | the work is done: give it to be read; again when there is something newer to read; only a work |
+| pass | review | closed | reviewer | read and right; it names who did the work (done); only a work |
+| send back | review | claimed | reviewer | to the same holder for a new term, only with a comment that says why |
+| take back | review | claimed | holder | go on with it before anybody has read it |
 | close | claimed | closed | holder | end it with a result and a proof (done, wont-do, obsolete, superseded) |
 | answer | new, claimed | closed | anyone | write down what the person said (done); only a question |
-| take out | new, claimed | closed | asker, owner, parent_holder | end it undone, with the reason (wont-do, obsolete, superseded) |
+| take out | new, claimed, review | closed | asker, owner, parent_holder | end it undone, with the reason (wont-do, obsolete, superseded) |
 | reopen | closed | new | asker, owner | only with a comment that says why |
 | hand over | new | same | owner | give it to another role |
-| take in | new, claimed | same | asker | only when the owner's role is gone: name another, with a comment that says why |
-| comment | new, claimed, closed | same | anyone | add one; none is changed or removed |
-| child | new, claimed | same | asker, owner, holder | add one plain item or one review |
-| praxis | new, claimed | same | asker, owner, holder | break it up into children on the evidence it names; again when new evidence comes |
-| move out | new, claimed, closed | same | asker, owner, holder | an inline item gets a form of its own and keeps its id |
+| take in | new, claimed, review | same | asker | only when the owner's role is gone: name another, with a comment that says why |
+| comment | new, claimed, review, closed | same | anyone | add one; none is changed or removed |
+| child | new, claimed, review | same | asker, owner, holder | add one plain item or one review |
+| praxis | new, claimed, review | same | asker, owner, holder | break it up into children on the evidence it names; again when new evidence comes |
+| move out | new, claimed, review, closed | same | asker, owner, holder | an inline item gets a form of its own and keeps its id |
 
 ## Who
 
@@ -91,6 +98,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | owner | who holds the role named in owner |
 | holder | who has the running claim (claim.by) |
 | parent_holder | the holder of the parent |
+| reviewer | anyone but the holder: not that figaro, and nobody who holds the role it claimed for |
 | anyone | every figaro and every person |
 
 ## Results
@@ -134,6 +142,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | close | `result` | how it ended: done, wont-do, obsolete, superseded | always |
 | close | `proof` | what shows it | always |
 | close | `superseded_by` | the issue that takes its place | always with result superseded |
+| close | `work_by` | who did the work, when its reader closed it | may be |
 | proof | `kind` | what sort: commit, log, page, reason, answer | always |
 | proof | `value` | the commit, path, address, sentence or words | always |
 | proof | `where` | where and when he said it | always with proof answer |
@@ -162,9 +171,10 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | entry | `children` | all its children, closed ones and those of other owners too | may be |
 | entry | `title` | as in the issue | always |
 | entry | `type` | as in the issue: work, review, question | always |
-| entry | `state` | as in the issue; a claim that ran out still says claimed: new, claimed, closed | always |
+| entry | `state` | as in the issue; a claim that ran out still says claimed: new, claimed, review, closed | always |
 | entry | `holder` | claim.by | may be |
 | entry | `until` | claim.until | may be |
+| entry | `offered` | as in the issue | may be |
 | entry | `priority` | as in the issue: now, next, later | always |
 | entry | `blocks` | as in the issue | may be |
 | entry | `after` | as in the issue | may be |

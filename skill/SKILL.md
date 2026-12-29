@@ -62,11 +62,22 @@ august answer '@question#id' --words 'Keep it, we may need it.' --where 'Telegra
 
 ## Reviews
 
-A review is a child of the work, by another than its holder: `august child '@form#id' --type review --owner 'Mill Reader' --title '...' --text '...' --subject '<repo> <sha>'`. The reader claims it and closes it with `--verdict pass` or `--verdict changes`. While the newest verdict is changes, the work can not be closed as done.
+The work is done and somebody should read it: give it to be read, with what there is to read.
+
+```sh
+august review '@form#id' --proof 'commit:<repo> <sha>' --comment 'what the reader has to know'
+august list --state review                                  what waits for a reader
+august close '@form#id' --result done                       it passes; what was given is the proof
+august send-back '@form#id' --why 'what is not right yet'   its holder has it again
+```
+
+- Anybody may read it but its holder, and nobody who holds the role he claimed for. The claim stands still meanwhile. After a new commit give it again with `august review`.
+- Say all findings in one comment, or in a page the comment names, and send it back once.
+- Two readings side by side are children: `august child '@form#id' --type review --owner 'Mill Reader' --title '...' --text '...' --subject '<repo> <sha>'`. Each reader claims his and closes it with `--verdict pass` or `--verdict changes`. While the newest verdict is changes, the work can not be closed as done.
 
 ## Close
 
-- `done` wants a commit, log or page. `wont-do`, `obsolete` and `superseded` also take a sentence: `--proof 'reason:...'`. `superseded` names the other issue with `--superseded-by`.
+- `done` wants a commit, log or page as `--proof`. `wont-do`, `obsolete` and `superseded` also take a sentence: `--proof 'reason:...'`. `superseded` names the other issue with `--superseded-by`.
 - All children are closed first. Nothing is ever deleted; `august reopen --why` opens it again.
 - A try that failed is closed as superseded by the next try, with its log as the proof.
 

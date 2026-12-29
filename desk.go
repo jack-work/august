@@ -234,8 +234,9 @@ func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time,
 	var refusal *Refused
 	roles := rolesOf(posts)
 	old := d.Spec.Check(before, roles).Breaks
+	held := rolesHeld(acting, posts)
 	for _, role := range d.seats(before, acting) {
-		actor := Actor{Role: role, Figaro: acting.Figaro, Person: acting.Person}
+		actor := Actor{Role: role, Figaro: acting.Figaro, Person: acting.Person, Held: held}
 		dr := &draft{Desk: d, world: copied(before), actor: actor, posts: posts, now: now, ids: ids}
 		ref, err := edit(dr)
 		if err != nil {
@@ -265,6 +266,16 @@ func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time,
 		}
 	}
 	return "", nil, nil, refusal
+}
+
+func rolesHeld(acting Caller, posts []Post) []Role {
+	var held []Role
+	for _, p := range posts {
+		if acting.Figaro != "" && p.Holder == acting.Figaro {
+			held = append(held, p.Role)
+		}
+	}
+	return held
 }
 
 func (d *Desk) who(ctx context.Context) (Caller, []Post, error) {
@@ -412,6 +423,7 @@ func (d *Desk) linked(keys object, texts bool) []string {
 			return
 		}
 		add(asObject(body["text"])["blob"])
+		add(asObject(asObject(body["offered"])["value"])["blob"])
 		add(asObject(asObject(asObject(body["close"])["proof"])["value"])["blob"])
 		for _, key := range sorted(asObject(body["comments"])) {
 			add(asObject(asObject(asObject(body["comments"])[key])["text"])["blob"])

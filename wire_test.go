@@ -111,7 +111,7 @@ func TestProtoAndSpecNameTheSame(t *testing.T) {
 		sameNames(t, message, fields[message], want)
 	}
 	for list, enum := range map[string]string{
-		"types": "Issue.Type", "states": "Issue.State", "priorities": "Issue.Priority", "verdicts": "Issue.Verdict",
+		"types": "Issue.Type", "states": "Standing.State", "priorities": "Issue.Priority", "verdicts": "Issue.Verdict",
 		"results": "Close.Result", "proofs": "Proof.Kind",
 	} {
 		var want []string

@@ -12,6 +12,7 @@ type Actor struct {
 	Role   Role
 	Figaro string
 	Person string
+	Held   []Role
 }
 
 func (a Actor) object() object {
@@ -34,6 +35,7 @@ type step struct {
 	old          World
 	firsts       World
 	actor        object
+	held         []Role
 	now          time.Time
 	before       object
 	after        object
@@ -67,7 +69,7 @@ func (c *checker) changed(old, firsts World, form string, actor Actor, now time.
 	case was != nil && is == nil:
 		c.add("erased", form, "the issue is gone")
 	case is != nil:
-		st := &step{checker: c, old: old, firsts: firsts, actor: actor.object(), now: now, before: was, after: is, ref: form + "#" + text(is["id"])}
+		st := &step{checker: c, old: old, firsts: firsts, actor: actor.object(), held: actor.Held, now: now, before: was, after: is, ref: form + "#" + text(is["id"])}
 		if parent := c.find(text(is["parent"])); parent != nil {
 			st.parentHolder = holder(parent.body, now)
 		}
@@ -144,7 +146,7 @@ func (st *step) birth() {
 	}
 	carried := asObject(st.after["carried"])
 	switch {
-	case carried != nil && st.after["state"] != "closed":
+	case carried != nil && (st.after["state"] == "new" || st.after["state"] == "claimed"):
 		st.named("carried", carried["by"])
 		if st.after["state"] == "claimed" {
 			st.within(asObject(st.after["claim"]), st.spec.Limits.CarriedHours)
@@ -191,7 +193,7 @@ func asItem(own object) object {
 
 func (st *step) move() {
 	var changed []string
-	for _, name := range []string{"state", "claim", "close", "verdict"} {
+	for _, name := range []string{"state", "claim", "offered", "close", "verdict"} {
 		if !reflect.DeepEqual(st.before[name], st.after[name]) {
 			changed = append(changed, name)
 		}
@@ -227,8 +229,25 @@ func (st *step) move() {
 		st.mayStart()
 	case "renew":
 		st.term()
-	case "close", "answer", "take out":
-		st.named("close", asObject(st.after["close"])["by"])
+	case "close", "answer", "take out", "pass":
+		closing := asObject(st.after["close"])
+		st.named("close", closing["by"])
+		var worked any
+		if fits[i].Name == "pass" {
+			worked = asObject(st.before["claim"])["by"]
+		}
+		if !reflect.DeepEqual(closing["work_by"], worked) {
+			st.add("wrong_name", st.ref, "close names %v as who did the work, it was %v", closing["work_by"], worked)
+		}
+	case "send back", "take back":
+		claim := asObject(st.after["claim"])
+		if by := asObject(st.before["claim"])["by"]; !reflect.DeepEqual(claim["by"], by) {
+			st.add("wrong_name", st.ref, "it goes back to %v, not to %v", by, claim["by"])
+		}
+		st.within(claim, st.spec.Limits.ClaimHours)
+		if fits[i].Name == "send back" && !st.saysWhy() {
+			st.add("without_why", st.ref, "say in a comment what is not right yet")
+		}
 	case "reopen":
 		if !st.saysWhy() {
 			st.add("without_why", st.ref, "add a comment in the same write")
@@ -344,7 +363,7 @@ func (st *step) children() {
 	}
 	for _, key := range sorted(now) {
 		was, is := asObject(old[key]), asObject(now[key])
-		inner := &step{checker: st.checker, old: st.old, firsts: st.firsts, actor: st.actor, now: st.now, before: was, after: is, ref: form + "#" + key, parentHolder: holder(st.after, st.now)}
+		inner := &step{checker: st.checker, old: st.old, firsts: st.firsts, actor: st.actor, held: st.held, now: st.now, before: was, after: is, ref: form + "#" + key, parentHolder: holder(st.after, st.now)}
 		switch {
 		case was == nil:
 			if is["form"] == nil {
@@ -401,6 +420,10 @@ func (st *step) is(party string) bool {
 		return answersFor(holder(st.before, st.now), st.actor)
 	case "parent_holder":
 		return answersFor(st.parentHolder, st.actor)
+	case "reviewer":
+		by := holder(st.before, st.now)
+		role := asObject(by["role"])["form"]
+		return by != nil && !same(by, st.actor) && !slices.ContainsFunc(st.held, func(r Role) bool { return r.Form == role })
 	}
 	return false
 }
@@ -430,7 +453,7 @@ func standing(body object, now time.Time) string {
 }
 
 func holder(body object, now time.Time) object {
-	if standing(body, now) != "claimed" {
+	if state := standing(body, now); state != "claimed" && state != "review" {
 		return nil
 	}
 	return asObject(asObject(body["claim"])["by"])

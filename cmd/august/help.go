@@ -92,11 +92,16 @@ func page(v august.View) string {
 			fmt.Fprintf(&b, "%s: %v\n", key, i[key])
 		}
 	}
-	if until := get(i["claim"], "until"); until != nil {
+	if i["offered"] != nil {
+		fmt.Fprintf(&b, "in review, to be read is %s\n", shown(i["offered"]))
+	} else if until := get(i["claim"], "until"); until != nil {
 		fmt.Fprintf(&b, "claimed until %v\n", until)
 	}
 	if closing := i["close"]; closing != nil {
 		fmt.Fprintf(&b, "closed by %s: %v, %s\n", name(closing), get(closing, "result"), shown(get(closing, "proof")))
+		if by := name(map[string]any{"by": get(closing, "work_by")}); by != "" {
+			fmt.Fprintf(&b, "the work of %s\n", by)
+		}
 		if by := get(closing, "superseded_by"); by != nil {
 			fmt.Fprintf(&b, "superseded by %v\n", by)
 		}

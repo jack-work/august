@@ -23,6 +23,7 @@
   "states": [
     {"name": "new", "say": "nobody works on it; a claim that has run out counts as new"},
     {"name": "claimed", "say": "one holder works on it until the claim runs out"},
+    {"name": "review", "say": "the holder is done and waits for a reader; his claim stands still and does not run out"},
     {"name": "closed", "say": "it has a result and a proof"}
   ],
   "results": [
@@ -52,6 +53,7 @@
     {"name": "owner", "say": "who holds the role named in owner"},
     {"name": "holder", "say": "who has the running claim (claim.by)"},
     {"name": "parent_holder", "say": "the holder of the parent"},
+    {"name": "reviewer", "say": "anyone but the holder: not that figaro, and nobody who holds the role it claimed for"},
     {"name": "anyone", "say": "every figaro and every person"}
   ],
   "shapes": {
@@ -65,14 +67,15 @@
       {"name": "asked", "kind": "object", "of": "asked", "required": true, "say": "who made it, and when"},
       {"name": "answerer", "kind": "line", "required": true, "only": {"type": ["question"]}, "change": {"in": ["new", "claimed"], "by": ["asker", "owner"]}, "say": "the person who has to answer, by name"},
       {"name": "options", "kind": "list", "of": "line", "only": {"type": ["question"]}, "change": {"in": ["new"], "by": ["asker"]}, "say": "the answers to choose from"},
-      {"name": "priority", "kind": "enum", "of": "priorities", "required": true, "change": {"in": ["new", "claimed"], "by": ["asker"]}, "say": "how urgent"},
+      {"name": "priority", "kind": "enum", "of": "priorities", "required": true, "change": {"in": ["new", "claimed", "review"], "by": ["asker"]}, "say": "how urgent"},
       {"name": "state", "kind": "enum", "of": "states", "required": true, "say": "where it stands"},
-      {"name": "claim", "kind": "object", "of": "claim", "required": true, "only": {"state": ["claimed"]}, "say": "who works on it, and until when"},
+      {"name": "claim", "kind": "object", "of": "claim", "required": true, "only": {"state": ["claimed", "review"]}, "say": "who works on it, and until when"},
+      {"name": "offered", "kind": "object", "of": "proof", "required": true, "only": {"state": ["review"]}, "say": "what the holder gives to be read; it proves the work when it passes"},
       {"name": "close", "kind": "object", "of": "close", "required": true, "only": {"state": ["closed"]}, "say": "result, proof and who closed it"},
       {"name": "subject", "kind": "line", "required": true, "only": {"type": ["review"]}, "change": {"in": ["new"], "by": ["asker"]}, "say": "what is to be read: a commit, a span, a page"},
       {"name": "verdict", "kind": "enum", "of": "verdicts", "required": true, "only": {"type": ["review"], "state": ["closed"], "result": ["done"]}, "say": "what the reviewer found"},
       {"name": "parent", "kind": "ref", "only": {"place": ["root", "child"]}, "say": "the issue it is a child of; an inline item needs none"},
-      {"name": "blocks", "kind": "bool", "required": true, "only": {"place": ["child", "inline"]}, "change": {"in": ["new", "claimed"], "by": ["asker", "owner", "parent_holder"]}, "say": "true: the parent's work cannot go on before it is closed"},
+      {"name": "blocks", "kind": "bool", "required": true, "only": {"place": ["child", "inline"]}, "change": {"in": ["new", "claimed", "review"], "by": ["asker", "owner", "parent_holder"]}, "say": "true: the parent's work cannot go on before it is closed"},
       {"name": "after", "kind": "list", "of": "ref", "change": {"in": ["new", "claimed"], "by": ["asker", "owner", "holder", "parent_holder"]}, "say": "issues that must be closed before it is claimed; none: side by side"},
       {"name": "not_before", "kind": "time", "change": {"in": ["new", "claimed"], "by": ["asker", "owner"]}, "say": "it is not claimed before this time"},
       {"name": "carried", "kind": "object", "of": "carried", "say": "the old entry it was made from; only then may another stand as the asker"},
@@ -96,7 +99,8 @@
       {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "who closed it, and for an answer who wrote it down"},
       {"name": "result", "kind": "enum", "of": "results", "required": true, "say": "how it ended"},
       {"name": "proof", "kind": "object", "of": "proof", "required": true, "say": "what shows it"},
-      {"name": "superseded_by", "kind": "ref", "required": true, "only": {"result": ["superseded"]}, "say": "the issue that takes its place"}
+      {"name": "superseded_by", "kind": "ref", "required": true, "only": {"result": ["superseded"]}, "say": "the issue that takes its place"},
+      {"name": "work_by", "kind": "object", "of": "actor", "say": "who did the work, when its reader closed it"}
     ],
     "proof": [
       {"name": "kind", "kind": "enum", "of": "proofs", "required": true, "say": "what sort"},
@@ -123,6 +127,7 @@
       {"name": "state", "kind": "enum", "of": "states", "required": true, "say": "as in the issue; a claim that ran out still says claimed"},
       {"name": "holder", "kind": "object", "of": "actor", "say": "claim.by"},
       {"name": "until", "kind": "time", "say": "claim.until"},
+      {"name": "offered", "kind": "object", "of": "proof", "say": "as in the issue"},
       {"name": "priority", "kind": "enum", "of": "priorities", "required": true, "say": "as in the issue"},
       {"name": "blocks", "kind": "bool", "say": "as in the issue"},
       {"name": "after", "kind": "list", "of": "name", "say": "as in the issue"},
@@ -167,17 +172,21 @@
   "actions": [
     {"name": "claim", "from": ["new"], "to": "claimed", "by": ["anyone"], "writes": ["state", "claim"], "say": "take it; refused before not_before and while something in after is open"},
     {"name": "renew", "from": ["claimed"], "to": "claimed", "by": ["holder"], "writes": ["claim"], "say": "keep it for another term"},
-    {"name": "give up", "from": ["claimed"], "to": "new", "by": ["holder", "owner"], "writes": ["state", "claim"], "say": "hand it back"},
+    {"name": "give up", "from": ["claimed", "review"], "to": "new", "by": ["holder", "owner"], "writes": ["state", "claim", "offered"], "say": "hand it back"},
+    {"name": "review", "from": ["claimed", "review"], "to": "review", "by": ["holder"], "types": ["work"], "writes": ["state", "offered"], "say": "the work is done: give it to be read; again when there is something newer to read"},
+    {"name": "pass", "from": ["review"], "to": "closed", "by": ["reviewer"], "types": ["work"], "results": ["done"], "writes": ["state", "claim", "offered", "close"], "say": "read and right; it names who did the work"},
+    {"name": "send back", "from": ["review"], "to": "claimed", "by": ["reviewer"], "writes": ["state", "claim", "offered"], "say": "to the same holder for a new term, only with a comment that says why"},
+    {"name": "take back", "from": ["review"], "to": "claimed", "by": ["holder"], "writes": ["state", "claim", "offered"], "say": "go on with it before anybody has read it"},
     {"name": "close", "from": ["claimed"], "to": "closed", "by": ["holder"], "results": ["done", "wont-do", "obsolete", "superseded"], "writes": ["state", "claim", "close", "verdict"], "say": "end it with a result and a proof"},
     {"name": "answer", "from": ["new", "claimed"], "to": "closed", "by": ["anyone"], "types": ["question"], "results": ["done"], "writes": ["state", "claim", "close"], "say": "write down what the person said"},
-    {"name": "take out", "from": ["new", "claimed"], "to": "closed", "by": ["asker", "owner", "parent_holder"], "results": ["wont-do", "obsolete", "superseded"], "writes": ["state", "claim", "close"], "say": "end it undone, with the reason"},
+    {"name": "take out", "from": ["new", "claimed", "review"], "to": "closed", "by": ["asker", "owner", "parent_holder"], "results": ["wont-do", "obsolete", "superseded"], "writes": ["state", "claim", "offered", "close"], "say": "end it undone, with the reason"},
     {"name": "reopen", "from": ["closed"], "to": "new", "by": ["asker", "owner"], "writes": ["state", "close", "verdict"], "say": "only with a comment that says why"},
     {"name": "hand over", "from": ["new"], "by": ["owner"], "writes": ["owner"], "say": "give it to another role"},
-    {"name": "take in", "from": ["new", "claimed"], "by": ["asker"], "writes": ["owner"], "say": "only when the owner's role is gone: name another, with a comment that says why"},
-    {"name": "comment", "from": ["new", "claimed", "closed"], "by": ["anyone"], "writes": ["comments"], "say": "add one; none is changed or removed"},
-    {"name": "child", "from": ["new", "claimed"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "add one plain item or one review"},
-    {"name": "praxis", "from": ["new", "claimed"], "by": ["asker", "owner", "holder"], "writes": ["children", "praxis"], "say": "break it up into children on the evidence it names; again when new evidence comes"},
-    {"name": "move out", "from": ["new", "claimed", "closed"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "an inline item gets a form of its own and keeps its id"}
+    {"name": "take in", "from": ["new", "claimed", "review"], "by": ["asker"], "writes": ["owner"], "say": "only when the owner's role is gone: name another, with a comment that says why"},
+    {"name": "comment", "from": ["new", "claimed", "review", "closed"], "by": ["anyone"], "writes": ["comments"], "say": "add one; none is changed or removed"},
+    {"name": "child", "from": ["new", "claimed", "review"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "add one plain item or one review"},
+    {"name": "praxis", "from": ["new", "claimed", "review"], "by": ["asker", "owner", "holder"], "writes": ["children", "praxis"], "say": "break it up into children on the evidence it names; again when new evidence comes"},
+    {"name": "move out", "from": ["new", "claimed", "review", "closed"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "an inline item gets a form of its own and keeps its id"}
   ],
   "checks": [
     {"name": "not_an_issue", "say": "the form holds neither an issue nor a blob"},

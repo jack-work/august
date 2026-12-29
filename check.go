@@ -164,6 +164,11 @@ func (c *checker) issue(n *node) {
 	if accepted := c.spec.proofsOf(text(n.body["type"]), result); accepted != nil && slices.Contains(c.spec.names("proofs"), kind) && !slices.Contains(accepted, kind) {
 		c.add("bad_proof", n.ref, "%s takes %s, not %s", result, strings.Join(accepted, ", "), kind)
 	}
+	if offered := asObject(n.body["offered"]); offered != nil {
+		if accepted := c.spec.proofsOf(text(n.body["type"]), "done"); !slices.Contains(accepted, text(offered["kind"])) {
+			c.add("bad_proof", n.ref, "a reader takes %s, not %v", strings.Join(accepted, ", "), offered["kind"])
+		}
+	}
 	if options, _ := n.body["options"].([]any); proof["option"] != nil && !slices.Contains(options, proof["option"]) {
 		c.add("bad_proof", n.ref, "the option is none of those the question offers")
 	}
@@ -231,8 +236,11 @@ func (s *Spec) belongs(f Field, now map[string]string) (yes, known bool) {
 func (c *checker) shape(at, name string, body object, now map[string]string) {
 	fields := c.spec.Shapes[name]
 	if name == "proof" {
-		now = maps.Clone(now)
-		now["proof"] = text(body["kind"])
+		proof := map[string]string{"proof": text(body["kind"])}
+		for key, value := range now {
+			proof[key] = value
+		}
+		now = proof
 	}
 	for _, key := range sorted(body) {
 		if !slices.ContainsFunc(fields, func(f Field) bool { return f.Name == key }) {
@@ -547,7 +555,11 @@ func worker(body object) object {
 	if claim := asObject(body["claim"]); claim != nil {
 		return asObject(claim["by"])
 	}
-	return asObject(asObject(body["close"])["by"])
+	closing := asObject(body["close"])
+	if by := asObject(closing["work_by"]); by != nil {
+		return by
+	}
+	return asObject(closing["by"])
 }
 
 func same(a, b object) bool {

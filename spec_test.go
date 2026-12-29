@@ -82,7 +82,12 @@ func TestCases(t *testing.T) {
 
 func actorOf(body map[string]any) Actor {
 	role := asObject(body["role"])
-	return Actor{Role{text(role["form"]), text(role["name"])}, text(body["figaro"]), text(body["person"])}
+	actor := Actor{Role: Role{text(role["form"]), text(role["name"])}, Figaro: text(body["figaro"]), Person: text(body["person"])}
+	held, _ := body["held"].([]any)
+	for _, one := range held {
+		actor.Held = append(actor.Held, Role{text(asObject(one)["form"]), text(asObject(one)["name"])})
+	}
+	return actor
 }
 
 func TestWhatCannotBeReadIsNamed(t *testing.T) {

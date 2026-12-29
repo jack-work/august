@@ -204,7 +204,7 @@ func (d *Desk) entry(ctx context.Context, form, id string, keys, body, old objec
 	if root["id"] != id {
 		out["parent"] = form + "#" + text(root["id"])
 	}
-	out["holder"], out["until"], out["result"] = claim["by"], claim["until"], closing["result"]
+	out["holder"], out["until"], out["result"], out["offered"] = claim["by"], claim["until"], closing["result"], body["offered"]
 	var children []any
 	for _, key := range sorted(asObject(body["children"])) {
 		at := form

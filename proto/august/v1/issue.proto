@@ -17,19 +17,25 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/jack-work/august/gen/august/v1;augustv1";
 
+// Apart from Issue, for an enum's names stand beside those of the others in
+// its message, and REVIEW is a type there.
+message Standing {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    NEW = 1;
+    CLAIMED = 2;
+    CLOSED = 3;
+    // Done and waiting for a reader. The claim stands still.
+    REVIEW = 4;
+  }
+}
+
 message Issue {
   enum Type {
     TYPE_UNSPECIFIED = 0;
     WORK = 1;
     REVIEW = 2;
     QUESTION = 3;
-  }
-
-  enum State {
-    STATE_UNSPECIFIED = 0;
-    NEW = 1;
-    CLAIMED = 2;
-    CLOSED = 3;
   }
 
   enum Priority {
@@ -57,8 +63,9 @@ message Issue {
   Role owner = 7;
   Asked asked = 8;
   Priority priority = 9;
-  State state = 10;
-  // While CLAIMED. A claim whose time is over counts as NEW.
+  Standing.State state = 10;
+  // While CLAIMED or in REVIEW. A claim whose time is over counts as NEW, but
+  // not in REVIEW.
   Claim claim = 11;
   // While CLOSED.
   Close close = 12;
@@ -82,6 +89,8 @@ message Issue {
   // By an id of their own.
   map<string, Praxis> praxis = 23;
   map<string, Comment> comments = 24;
+  // While in REVIEW: what is to be read.
+  Proof offered = 25;
 
   // Kept for the data of other tools, by the tool's name; not in use yet.
   map<string, google.protobuf.Struct> ext = 100;
@@ -131,6 +140,8 @@ message Close {
   Result result = 2;
   Proof proof = 3;
   string superseded_by = 4 [json_name = "superseded_by"];
+  // Who did the work, when its reader closed it.
+  Actor work_by = 5 [json_name = "work_by"];
 }
 
 message Proof {
@@ -197,7 +208,7 @@ message Entry {
   repeated string children = 3;
   string title = 4;
   Issue.Type type = 5;
-  Issue.State state = 6;
+  Standing.State state = 6;
   Actor holder = 7;
   google.protobuf.Timestamp until = 8;
   Issue.Priority priority = 9;
@@ -211,4 +222,5 @@ message Entry {
   google.protobuf.Timestamp closed_at = 17 [json_name = "closed_at"];
   // How many it has, so that a new one is seen.
   int32 comments = 18;
+  Proof offered = 19;
 }

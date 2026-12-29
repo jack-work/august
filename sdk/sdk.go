@@ -74,6 +74,14 @@ func (c *Client) GiveUp(ctx context.Context, ref, why string) (string, error) {
 	return c.desk.GiveUp(ctx, ref, why)
 }
 
+func (c *Client) Review(ctx context.Context, ref, proof, value, comment string) (string, error) {
+	return c.desk.Review(ctx, ref, proof, value, comment)
+}
+
+func (c *Client) SendBack(ctx context.Context, ref, why string) (string, error) {
+	return c.desk.SendBack(ctx, ref, why)
+}
+
 func (c *Client) Comment(ctx context.Context, ref, text string) (string, error) {
 	return c.desk.Comment(ctx, ref, text)
 }

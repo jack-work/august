@@ -99,8 +99,33 @@ func init() {
 					return c.told(ctx, ref, err)
 				}
 			}},
-		{name: "close", synopsis: "close <issue> --result R --proof kind:value [--verdict V] [--superseded-by I]", writes: true, least: 1, most: 1,
-			say:     "End an issue: done by its holder, or taken out undone by its asker, its owner or the holder of its parent.",
+		{name: "review", synopsis: "review <issue> --proof kind:value [--comment T]", writes: true, least: 1, most: 1,
+			say:     "Your work is done: give it to be read. The claim stands still until a reader closes the issue or sends it back.",
+			example: "august review @form#id --proof 'commit:mill/stones 1111111'",
+			define: func(c *call) func(context.Context) error {
+				given := c.flags.String("proof", "", "what is to be read: commit:, log: or page: and the thing")
+				comment := c.flags.String("comment", "", "what the reader has to know")
+				return func(ctx context.Context) error {
+					kind, value, err := proof("proof", *given)
+					if err != nil {
+						return err
+					}
+					ref, err := c.desk.Review(ctx, c.args[0], kind, value, *comment)
+					return c.told(ctx, ref, err)
+				}
+			}},
+		{name: "send-back", synopsis: "send-back <issue> --why T", writes: true, least: 1, most: 1,
+			say:     "Return an issue in review to its holder, who has it for another term. Its holder may take it back so without a word.",
+			example: "august send-back @form#id --why 'The rim still has grit.'",
+			define: func(c *call) func(context.Context) error {
+				why := c.flags.String("why", "", "what is not right yet")
+				return func(ctx context.Context) error {
+					ref, err := c.desk.SendBack(ctx, c.args[0], *why)
+					return c.told(ctx, ref, err)
+				}
+			}},
+		{name: "close", synopsis: "close <issue> --result R [--proof kind:value] [--verdict V] [--superseded-by I]", writes: true, least: 1, most: 1,
+			say:     "End an issue: done by its holder, passed by who read it, or taken out undone by its asker, its owner or the holder of its parent.\nWhat its holder gave to be read is the proof of a pass, unless you name another.",
 			example: "august close @form#id --result done --proof log:mill/stones.log",
 			define:  defineClose},
 		{name: "reopen", synopsis: "reopen <issue> --why T", writes: true, least: 1, most: 1,
@@ -276,14 +301,14 @@ func defineShow(c *call) func(context.Context) error {
 func defineList(c *call) func(context.Context) error {
 	var f august.Filter
 	c.flags.StringVar(&f.Owner, "owner", "", "only of this role")
-	c.flags.StringVar(&f.Standing, "state", "open", "new, claimed, closed, open or all")
+	c.flags.StringVar(&f.Standing, "state", "open", "new, claimed, review, closed, open or all")
 	c.flags.StringVar(&f.Answerer, "answerer", "", "only questions to this person")
 	c.flags.BoolVar(&f.Mine, "mine", false, "only what you hold")
 	return func(ctx context.Context) error {
 		switch f.Standing {
-		case "new", "claimed", "closed", "open", "all":
+		case "new", "claimed", "review", "closed", "open", "all":
 		default:
-			return badUse("--state is new, claimed, closed, open or all, not %q", f.Standing)
+			return badUse("--state is new, claimed, review, closed, open or all, not %q", f.Standing)
 		}
 		l, err := c.desk.List(ctx, f)
 		if err != nil {
@@ -318,8 +343,10 @@ func defineClose(c *call) func(context.Context) error {
 			return badUse("--result is done, wont-do, obsolete or superseded")
 		}
 		var err error
-		if cl.Proof, cl.Value, err = proof("proof", *given); err != nil {
-			return err
+		if *given != "" || cl.Result != "done" {
+			if cl.Proof, cl.Value, err = proof("proof", *given); err != nil {
+				return err
+			}
 		}
 		ref, err := c.desk.Close(ctx, c.args[0], cl)
 		return c.told(ctx, ref, err)

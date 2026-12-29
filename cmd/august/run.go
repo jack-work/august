@@ -287,6 +287,10 @@ func line(v august.View) string {
 	if by := name(v.Issue["claim"]); by != "" && !v.RanOut {
 		out = append(out, "held by "+by)
 	}
+	if offered, _ := v.Issue["offered"].(map[string]any); offered != nil {
+		what, _ := offered["value"].(string)
+		out = append(out, fmt.Sprintf("to be read: %v %s", offered["kind"], what))
+	}
 	if v.CopyOf != "" {
 		out = append(out, "A COPY of "+v.CopyOf)
 	}
