@@ -63,6 +63,9 @@
    },
    "needs-nothing": {
     "waits": []
+   },
+   "asked-by-another": {
+    "asked_by": "Old Reader"
    }
   }
  },
@@ -660,6 +663,31 @@
       "title": "Wait for: dry weather"
      }
     ]
+   }
+  },
+  {
+   "key": "asked-by-another",
+   "entry": {
+    "title": "Count the sacks",
+    "state": "posted",
+    "owner": "lead",
+    "requested_by": "The King"
+   },
+   "want": {
+    "issue": {
+     "asked": {
+      "by": {
+       "role": {
+        "form": "$reader",
+        "name": "Mill Reader"
+       }
+      }
+     }
+    },
+    "left": [
+     "requested_by"
+    ],
+    "comments": []
    }
   }
  ]

@@ -650,6 +650,8 @@ func (c *carrying) asked() (object, error) {
 		c.rest("requested_by", placed...)
 	} else if text(name) != "" && len(placed) == 0 && comments {
 		c.comment("requested_by", name)
+	} else if text(name) != "" && len(placed) == 0 && c.table.Entries[c.key].AskedBy != "" {
+		c.leave("requested_by", "the table names another who asked")
 	}
 	asked := object{"by": by, "at": c.moment()}
 	at, known := anyTime(c.entry["at"])

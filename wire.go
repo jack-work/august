@@ -139,6 +139,10 @@ func (e encoding) enum(list, value string) string {
 
 func (encoding) text(body object, name string) {
 	if blob := asObject(body[name]); blob != nil {
+		if odd := asObject(blob[strange]); odd != nil && len(blob) == 1 {
+			body[name] = odd
+			return
+		}
 		delete(body, name)
 		body[name+blobSuffix] = blob
 	}
@@ -166,6 +170,9 @@ func (d decoding) enum(list, value string) string {
 }
 
 func (decoding) text(body object, name string) {
+	if odd := asObject(body[name]); odd != nil {
+		body[name] = object{strange: odd}
+	}
 	blob := asObject(body[name+blobSuffix])
 	if _, both := body[name]; blob != nil && !both {
 		delete(body, name+blobSuffix)
@@ -174,7 +181,7 @@ func (decoding) text(body object, name string) {
 }
 
 func (decoding) child(entry object) (object, func(object) object) {
-	if item := asObject(entry[itemKey]); item != nil && len(entry) == 1 {
+	if item := asObject(entry[itemKey]); item != nil && item["form"] == nil && len(entry) == 1 {
 		return item, func(item object) object { return item }
 	}
 	if _, pointer := entry["form"].(string); pointer && len(entry) == 1 {
