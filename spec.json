@@ -32,7 +32,7 @@
   ],
   "proofs": [
     {"name": "commit", "say": "repository and full commit id"},
-    {"name": "log", "say": "path of a log or a captains-log entry"},
+    {"name": "log", "say": "path of a log or a written report"},
     {"name": "page", "say": "address of a page"},
     {"name": "reason", "say": "one sentence why not"},
     {"name": "answer", "say": "what the person said, in his words; only for a question"}

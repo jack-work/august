@@ -1,19 +1,60 @@
 # August
 
-Work orders as typed issues on figaro forms. `august` is the one way to make or change one.
+Work orders for a fleet of agents, as typed issues on [figaro](https://github.com/jack-work/figaro) forms.
 
-- [docs/spec.md](docs/spec.md): what an issue is, who may change what and when, with examples
-- [spec.json](spec.json): the same as data; the command and the validator read it
-- `august help`: the commands
+An issue lives on a figaro form, and `august` is the one way to make or change it. The command judges each change by a [spec](docs/spec.md) (who may change what, and when), writes it whole under the version it has read, and reads it back. Two who write at once lose nothing: one of them tries again.
+
+It is young. The spec may still change without a way back.
+
+## Install
+
+You need a running figaro, 0.104 or later, on Linux.
+
+```sh
+nix run github:jack-work/august -- help
+nix profile install github:jack-work/august
+```
+
+Or from a clone, with Go 1.25 or later: `go build ./cmd/august`.
+
+The command finds figaro at `$XDG_RUNTIME_DIR/figaro/angelus.sock`; `AUGUST_FIGARO` names another socket. A figaro is known by `FIGARO_ARIA`, which figaro sets in its tools; without it you are a person, by your user name.
+
+## An example
+
+A role in figaro is a form that says who holds a job now. Issues belong to roles, so they stay when the holder changes.
+
+```sh
+figaro form new -S name='Mill Lead' -S target-aria=<figaro id>
+
+august new --owner 'Mill Lead' --title 'The wheel stops at low water' \
+  --text 'Done when it turns through a dry week.'
+# prints its name, @form#id
+
+august praxis @form#id --evidence 'log:mill/first-look.log' --in-order \
+  --item 'Clean the stones | Done when the rim is bare.' \
+  --item 'Mend the sieve | Done when no corn falls through.'
+
+august list --owner 'Mill Lead'
+august claim @form#id
+august close @form#id --result done --proof 'log:mill/stones.log'
+```
+
+`august help` lists the commands, `august help <command>` has flags and an example, and each takes `--json`.
+
+## In the code
 
 | part | what it does |
 |---|---|
+| [spec.json](spec.json) | fields, states, rights and limits as data; the command and the validator read it |
 | `spec.go`, `check.go`, `change.go` | read the spec, judge a set of forms, judge one change |
 | `desk.go`, `acts.go`, `view.go` | read forms, act on an issue, write it back under its version, list |
 | `index.go` | keep the index form of a role level with its issues |
-| `convert.go` | carry the entries of an old queue over |
-| `internal/figaro` | the forms of a running figaro |
-| `internal/fake` | the same in memory, with figaro's own patches |
+| `convert.go` | carry the entries of an older queue over |
+| `internal/figaro`, `internal/fake` | the forms of a running figaro, and the same in memory |
 | `cmd/august` | the command |
 
-`testdata/scripts.json` runs on the fake, and on a real, throwaway figaro when `AUGUST_LIVE_FIGARO` names its binary.
+`go test ./...` needs no figaro. The scripts in `testdata/scripts.json` run on the fake, and on a throwaway figaro when `AUGUST_LIVE_FIGARO` names its binary; that test refuses to start where `/run/user` exists.
+
+## Licence
+
+See [LICENSE](LICENSE).
