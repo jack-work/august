@@ -1,0 +1,82 @@
+---
+name: august
+description: Work orders as August issues on figaro forms, with the `august` command. Read before posting, claiming, changing, answering or closing any work order, before asking a person a question that somebody waits for, and before breaking work up into parts. The command is the way to write; never edit an issue form by hand.
+---
+
+# august
+
+A work order is an issue: one figaro form, owned by a ROLE. `august help <command>` has every flag and an example; `august spec` has the rules. The command refuses what the spec does not allow and says which rule.
+
+An issue is named `@form#id`, or `@form` for the issue the form holds. Quote it in a shell: `#` begins a comment there.
+
+## Every day
+
+```sh
+august list --owner 'Mill Lead'          what is open, the most urgent first
+august list --mine                       what you hold
+august list --answerer miller            what waits for that person
+august show '@form#id'                   the whole issue: text, children, comments
+august claim '@form#id'                  take it; again to keep it for another term
+august comment '@form#id' --text '...'   say what is new
+august close '@form#id' --result done --proof commit:<sha>
+august give-up '@form#id' --comment 'why'
+```
+
+A claim ends by itself after 24 hours. Claim before you work, claim again while you go on, give up what you leave.
+
+## Post work
+
+```sh
+august new --owner 'Mill Lead' --title 'The wheel stops at low water' \
+  --text 'What is wrong. Done when it turns through a dry week.' --for miller
+```
+
+- The title is one line that a person understands without the text. The text says when it is done.
+- `--for` names the person whose wish it is. `--priority now|next|later`; only the asker changes it later.
+- A long text goes in with `--text-file`. Never a key or a password: name where it lives.
+
+## Something stands in the way
+
+Do not write "blocked" into a text. Make it a child, and the issue shows as blocked until the child is closed:
+
+```sh
+august child '@form#id' --title 'The stones are clean' --text 'Done when the rim is bare.'
+```
+
+- `--beside` when the work goes on meanwhile. `--owner` when another role does it.
+- An issue that waits for one that exists already: `august edit '@form#id' --after '@other#id'`. It names all of them, not one more.
+- A day it must not start before: `--not-before 2026-01-06T08:00:00Z`.
+- Several parts at once is a praxis, and it names what was found: `august praxis '@form#id' --evidence log:mill/first-look.log --in-order --item 'title | text' --item 'title | text'`.
+
+## Ask a person
+
+```sh
+august child '@form#id' --type question --answerer miller --title 'Sell the old stone or keep it?' \
+  --option sell --option keep --text 'What he has to know to answer.'
+august answer '@question#id' --words 'Keep it, we may need it.' --where 'Telegram, 5 January 09:10' --option keep
+```
+
+- The title is the question itself, in words he understands without a log.
+- One thing asked of him is ONE question. Look at `august list --answerer <him>` first; let other issues wait for it with `--after`.
+- Whoever hears the answer writes it down at once, in his words. That closes the question and frees what waited.
+
+## Reviews
+
+A review is a child of the work, by another than its holder: `august child '@form#id' --type review --owner 'Mill Reader' --title '...' --text '...' --subject '<repo> <sha>'`. The reader claims it and closes it with `--verdict pass` or `--verdict changes`. While the newest verdict is changes, the work can not be closed as done.
+
+## Close
+
+- `done` wants a commit, log or page. `wont-do`, `obsolete` and `superseded` also take a sentence: `--proof 'reason:...'`. `superseded` names the other issue with `--superseded-by`.
+- All children are closed first. Nothing is ever deleted; `august reopen --why` opens it again.
+- A try that failed is closed as superseded by the next try, with its log as the proof.
+
+## When it refuses
+
+| exit | what to do |
+|---|---|
+| 2 | used wrongly: `august help <command>` |
+| 3 | the spec does not allow it, and says why. `wrong_party`: only the asker, the owner or the holder may do this. Ask one of them, or leave a comment; never write past the command |
+| 4 | others kept writing the same issue: try again |
+| 5 | there is no such issue |
+
+`note: ... the index ... is behind`: your change IS written; run the `--repair` line it prints. With several roles say which one acts: `--as 'Mill Lead'`.
