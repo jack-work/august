@@ -332,8 +332,7 @@ func (c *carrying) body() (object, error) {
 	}
 	if c.entry["kind"] == "review" {
 		body["type"] = "review"
-		change := asObject(c.entry["change"])
-		body["subject"] = strings.TrimSpace(text(change["repo"]) + " " + text(change["head"]))
+		body["subject"] = c.line(subject(c.entry["change"]))
 	}
 	state := text(c.entry["state"])
 	if state != "posted" && state != "new" {
@@ -369,6 +368,18 @@ func (c *carrying) body() (object, error) {
 		body["comments"] = c.comments
 	}
 	return body, nil
+}
+
+func subject(change any) string {
+	changes, several := change.([]any)
+	if !several {
+		changes = []any{change}
+	}
+	var out []string
+	for _, one := range changes {
+		out = append(out, strings.TrimSpace(text(asObject(one)["repo"])+" "+text(asObject(one)["head"])))
+	}
+	return strings.Join(out, ", ")
 }
 
 func (c *carrying) place(field string, body, children object) {

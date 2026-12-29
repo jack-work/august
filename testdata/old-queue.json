@@ -689,6 +689,37 @@
     ],
     "comments": []
    }
+  },
+  {
+   "key": "read-both",
+   "entry": {
+    "kind": "review",
+    "title": "Read both",
+    "state": "posted",
+    "owner": "lead",
+    "requested_by": {
+     "role": "lead"
+    },
+    "change": [
+     {
+      "repo": "mill/stones",
+      "head": "1111111"
+     },
+     {
+      "repo": "mill/race",
+      "head": "2222222"
+     }
+    ]
+   },
+   "want": {
+    "issue": {
+     "type": "review",
+     "subject": "mill/stones 1111111, mill/race 2222222"
+    },
+    "left": [
+     "change"
+    ]
+   }
   }
  ]
 }
