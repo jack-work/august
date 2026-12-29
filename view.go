@@ -162,11 +162,11 @@ func (d *Desk) Validate(ctx context.Context, refs []string) (Report, error) {
 	now := d.Spec.Check(worldOf(boards), rolesOf(posts))
 	for _, ref := range refs {
 		form, _, _ := strings.Cut(ref, "#")
-		past, err := d.past(ctx, form, boards, rolesOf(posts))
+		past, byPerson, err := d.past(ctx, form, boards, rolesOf(posts))
 		if err != nil {
 			now.Unread = append(now.Unread, fmt.Sprintf("history of %s: %v", form, err))
 		}
-		now.Breaks = append(now.Breaks, past...)
+		now.Breaks, now.Notes = append(now.Breaks, past...), append(now.Notes, byPerson...)
 	}
 	if all {
 		notes, breaks, err := d.fleet(ctx, posts, boards)
@@ -185,16 +185,15 @@ type Writing struct {
 	Keys    map[string]any
 }
 
-func (d *Desk) past(ctx context.Context, form string, boards map[string]Board, roles Roles) ([]Break, error) {
+func (d *Desk) past(ctx context.Context, form string, boards map[string]Board, roles Roles) (breaks, notes []Break, err error) {
 	log, err := d.forms().History(ctx, form)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	firsts, err := d.firstsOf(ctx, log)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []Break
 	for i, is := range log {
 		before, after := worldOf(boards), worldOf(boards)
 		delete(before, form)
@@ -216,9 +215,13 @@ func (d *Desk) past(ctx context.Context, form string, boards map[string]Board, r
 				worst = found
 			}
 		}
-		out = append(out, worst...)
+		if is.By.Figaro == "" {
+			notes = append(notes, worst...)
+		} else {
+			breaks = append(breaks, worst...)
+		}
 	}
-	return out, nil
+	return breaks, notes, nil
 }
 
 func (d *Desk) firstsOf(ctx context.Context, log []Writing) (World, error) {

@@ -233,7 +233,12 @@
     {"as": "miller", "hand": {"@2 august.children.#2.item.state": "CLOSED", "@2 august.children.#2.item.close": {"by": {"person": "miller"}, "result": "OBSOLETE", "proof": {"kind": "REASON", "value": "They are new."}}}},
     {"as": "lead", "tick": true, "has": ["1 mended", "\"result\":\"OBSOLETE\"", "\"state\":\"CLOSED\""]},
     {"as": "lead", "run": ["list"], "has": ["Grind by hand"], "not": ["Clean the rim by hand", "BREAKS"]},
-    {"as": "lead", "run": ["validate", "@2", "@3"], "not": ["wrong", "not read"]}
+    {"as": "lead", "run": ["validate", "@2", "@3"], "not": ["wrong", "not read", "note"]},
+    {"as": "miller", "hand": {"@2 august.comments": null}},
+    {"as": "lead", "run": ["validate", "@2"], "has": ["note: erased"]},
+    {"as": "lead", "run": ["comment", "@2", "--text", "Said again."]},
+    {"as": "lead", "hand": {"@2 august.comments": null}},
+    {"as": "lead", "run": ["validate", "@2"], "exit": 3, "has": ["erased", "1 found"]}
   ]},
   {"name": "a hand breaks an issue", "steps": [
     {"as": "lead", "run": ["index", "--owner", "Mill Lead", "--make"]},
