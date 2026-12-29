@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -131,10 +132,22 @@ func (f *Forms) Caller(ctx context.Context) (august.Caller, error) {
 	}
 	for _, row := range r.Figaros {
 		if row.ID == id {
-			return august.Caller{Figaro: id, Roles: row.Roles}, nil
+			return august.Caller{Figaro: id, Roles: RoleNames(row.Roles)}, nil
 		}
 	}
 	return august.Caller{}, fmt.Errorf("figaro does not list %s, so nobody can say which roles it holds", id)
+}
+
+var bareForm = regexp.MustCompile(fmt.Sprintf(`^([0-9a-f]{%d}|[0-9a-f]{32})$`, rpc.ShortIDLen))
+
+func RoleNames(listed []string) []string {
+	var out []string
+	for _, label := range listed {
+		if name := strings.TrimPrefix(label, "@"); name != "" && !bareForm.MatchString(name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func (f *Forms) History(ctx context.Context, ref string) ([]august.Writing, error) {

@@ -28,7 +28,14 @@ func New(now func() time.Time) *Forms {
 	return &Forms{Now: now, Patch: figaro.Patch, held: map[string][]august.Writing{}, state: map[string]form.Snapshot{}}
 }
 
-func (f *Forms) Caller(context.Context) (august.Caller, error) { return f.By, nil }
+func (f *Forms) Caller(context.Context) (august.Caller, error) {
+	by, listed := f.By, make([]string, len(f.By.Roles))
+	for i, name := range by.Roles {
+		listed[i] = "@" + name
+	}
+	by.Roles = figaro.RoleNames(listed)
+	return by, nil
+}
 
 func (f *Forms) Issues(context.Context) ([]string, error) {
 	var out []string
@@ -63,6 +70,9 @@ func (f *Forms) Write(_ context.Context, id string, from august.Board, to map[st
 		if err := f.Meanwhile(f); err != nil {
 			return err
 		}
+	}
+	if patch, err := f.Patch(from.Keys, to); err != nil || patch.IsIdentity() {
+		return err
 	}
 	if at := f.last(id).Version; at != from.Version {
 		return fmt.Errorf("%w: at version %d, not %d", august.ErrMoved, at, from.Version)

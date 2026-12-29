@@ -74,7 +74,8 @@ func TestAClaimTakenAwayOnAFigaro(t *testing.T) {
 		if issue["state"] != "new" || (issue["claim"] != nil) != merges {
 			t.Errorf("merging %v: %v", merges, issue)
 		}
-		if err := f.Write(ctx, form, board, claimed); !errors.Is(err, august.ErrMoved) {
+		late := map[string]any{"august": map[string]any{"state": "closed"}}
+		if err := f.Write(ctx, form, board, late); !errors.Is(err, august.ErrMoved) {
 			t.Errorf("a write under an old version: %v, want ErrMoved", err)
 		}
 	}
