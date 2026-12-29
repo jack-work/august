@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jack-work/august"
 )
@@ -486,11 +487,32 @@ type found int
 
 func (n found) Error() string { return fmt.Sprintf("%d found", int(n)) }
 
+const (
+	followEvery  = 5 * time.Second
+	followSettle = time.Second
+)
+
+func (c *call) followed(mended []august.IndexReport, err error) {
+	for _, one := range mended {
+		fmt.Fprintf(c.out, "%s: mended %s\n", one.Owner.Name, strings.Join(one.Differs, " "))
+	}
+	if err != nil {
+		fmt.Fprintln(c.err, "august index:", err)
+	}
+}
+
 func defineIndex(c *call) func(context.Context) error {
 	owner := c.flags.String("owner", "", "only of this role")
 	repair := c.flags.Bool("repair", false, "write what the issues say")
 	first := c.flags.Bool("make", false, "make the index form and point the role form to it: only when its queue moves")
+	c.flags.BoolVar(&c.endless, "follow", false, "stay, and mend every index seconds after an issue was written by whatever hand")
 	return func(ctx context.Context) error {
+		if c.endless {
+			if *repair || *first || *owner != "" {
+				return badUse("--follow stands alone: it follows every index")
+			}
+			return c.desk.Follow(ctx, followEvery, followSettle, c.followed)
+		}
 		if *repair && *first || *first && *owner == "" {
 			return badUse("--make wants --owner and no --repair")
 		}

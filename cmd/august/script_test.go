@@ -24,6 +24,8 @@ type step struct {
 	Twin  map[string]string
 	Gone  string
 	Run   []string
+	Hand  map[string]any
+	Tick  bool
 	Stdin string
 	Fill  int
 	Keep  string
@@ -68,6 +70,10 @@ func play(t *testing.T, open func(now func() time.Time) house) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	spec, err := august.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var scripts []script
 	if err := strict(raw, &scripts); err != nil || len(scripts) == 0 {
 		t.Fatal(len(scripts), err)
@@ -80,6 +86,7 @@ func play(t *testing.T, open func(now func() time.Time) house) {
 			h := open(now)
 			kept := map[string]string{"lead": h.seat(t, "Mill Lead", "lead"), "reader": h.seat(t, "Mill Reader", "reader")}
 			var made []string
+			var follower *august.Follower
 			ids := 0
 			id := func(n2 int) string { return fmt.Sprintf("%06x%06x", n+1, n2) }
 			said := func(text string) string { return expand(text, made, id, kept, base) }
@@ -105,7 +112,19 @@ func play(t *testing.T, open func(now func() time.Time) house) {
 				}
 				figaroID, forms := h.enter(t, st.As)
 				var out bytes.Buffer
-				code := run(context.Background(), &app{
+				code := 0
+				for at, value := range st.Hand {
+					byHand(t, forms(st.As), said(at), value, said)
+				}
+				if st.Tick {
+					if follower == nil {
+						follower = (&august.Desk{Spec: spec, Forms: forms(st.As), Now: now, NewID: august.RandomID}).Follower()
+					}
+					tick(t, follower, forms(st.As), &out)
+				}
+				if st.Run == nil {
+					h.enter(t, st.As)
+				} else if code = run(context.Background(), &app{
 					forms:  func(person string) august.Forms { return minting{forms(person), &made} },
 					figaro: figaroID,
 					user:   st.As,
@@ -115,8 +134,7 @@ func play(t *testing.T, open func(now func() time.Time) house) {
 					in:     strings.NewReader(st.Stdin + strings.Repeat("grain ", st.Fill)),
 					out:    &out,
 					err:    &out,
-				}, args)
-				if code != st.Exit {
+				}, args); code != st.Exit {
 					t.Fatalf("step %d, %s %q: exit %d, want %d\n%s", i+1, st.As, args, code, st.Exit, &out)
 				}
 				for _, want := range st.Has {
@@ -220,5 +238,60 @@ func TestSpecIsPrintedAsJSON(t *testing.T) {
 	code := run(context.Background(), &app{forms: func(string) august.Forms { return nil }, out: &out, err: &out}, []string{"spec", "--json"})
 	if code != 0 || !json.Valid(out.Bytes()) {
 		t.Errorf("exit %d, %.200s", code, &out)
+	}
+}
+
+func byHand(t *testing.T, forms august.Forms, at string, value any, said func(string) string) {
+	t.Helper()
+	form, path, _ := strings.Cut(at, " ")
+	b, err := forms.Read(context.Background(), form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(b.Keys)
+	var keys map[string]any
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		t.Fatal(err)
+	}
+	steps := strings.Split(strings.ReplaceAll(path, "#", ""), ".")
+	in := keys
+	for _, key := range steps[:len(steps)-1] {
+		if in[key] == nil {
+			in[key] = map[string]any{}
+		}
+		in = in[key].(map[string]any)
+	}
+	last := steps[len(steps)-1]
+	if raw, _ := json.Marshal(value); value == nil {
+		delete(in, last)
+	} else if err := json.Unmarshal([]byte(said(string(raw))), &value); err != nil {
+		t.Fatal(err)
+	} else {
+		in[last] = value
+	}
+	if err := forms.Write(context.Background(), form, b, keys); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func tick(t *testing.T, f *august.Follower, forms august.Forms, out *bytes.Buffer) {
+	t.Helper()
+	ctx := context.Background()
+	mended, err := f.Tick(ctx, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprintln(out, len(mended), "mended")
+	listed, err := forms.Named(ctx, "august index ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range listed {
+		b, err := forms.Read(ctx, l.Form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(b.Keys["august_index"])
+		fmt.Fprintf(out, "%s %s\n", l.Name, raw)
 	}
 }

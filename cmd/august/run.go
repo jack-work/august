@@ -28,6 +28,8 @@ const (
 	exitBroken  = 6
 )
 
+const longest = 2 * time.Minute
+
 type app struct {
 	forms  func(person string) august.Forms
 	figaro string
@@ -48,14 +50,15 @@ func badUse(format string, args ...any) error { return usage{fmt.Sprintf(format,
 
 type call struct {
 	*app
-	verb   *verb
-	flags  *flag.FlagSet
-	args   []string
-	json   bool
-	as     string
-	person string
-	desk   *august.Desk
-	do     func(context.Context) error
+	verb    *verb
+	flags   *flag.FlagSet
+	args    []string
+	json    bool
+	endless bool
+	as      string
+	person  string
+	desk    *august.Desk
+	do      func(context.Context) error
 }
 
 func run(ctx context.Context, a *app, args []string) int {
@@ -94,6 +97,11 @@ func run(ctx context.Context, a *app, args []string) int {
 	}
 	if err := c.open(); err != nil {
 		return c.fail(err)
+	}
+	if !c.endless {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, longest)
+		defer cancel()
 	}
 	if err := c.do(ctx); err != nil {
 		return c.fail(err)

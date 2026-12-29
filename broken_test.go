@@ -264,3 +264,42 @@ func TestTheSameDamageEverywhereCrashesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestAFormThatIsGoneLeavesTheIndexAlone(t *testing.T) {
+	d, forms, root, well := mill(t)
+	follower := d.Follower()
+	tick := func() int {
+		mended, err := follower.Tick(ctx, func(context.Context) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(mended)
+	}
+	if got := tick(); got != 0 {
+		t.Errorf("%d mended at the start", got)
+	}
+	was := entries(t, forms, d)
+	form, id, _ := strings.Cut(well, "#")
+	forms.Kill(form)
+	must(t)(d.Comment(ctx, root, "It is dug."))
+	if got := tick(); got != 1 {
+		t.Errorf("%d mended, want the index of the one that is gone", got)
+	}
+	now := entries(t, forms, d)
+	if now[id] != nil || len(now) != len(was)-1 {
+		t.Errorf("%d entries of %d, that of the form: %v", len(now), len(was), now[id])
+	}
+	for _, v := range now {
+		if at := v["form"].(string); at != root[:strings.Index(root, "#")] {
+			forms.Kill(at)
+		}
+	}
+	must(t)(d.Comment(ctx, root, "All is gone."))
+	tick()
+	if _, rootID, _ := strings.Cut(root, "#"); entries(t, forms, d)[rootID] == nil {
+		t.Error("the parent went with its children")
+	}
+	if got := tick(); got != 0 {
+		t.Errorf("%d mended with nothing new", got)
+	}
+}

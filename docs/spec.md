@@ -21,6 +21,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 - **A question** is for a person, and its owner is the role that asks. The answer is his words, with the place where he said them; whoever writes it down closes the question.
 - **The index** of a role is a copy for lists, trees and watchers, one entry for each issue. Read it with `august list`, `august index` or by its form; do not study it, for a study shows a figaro only the first bytes of a large value.
 - **An old entry** is carried over once: `carried` names its form, its key and the sha256 of what was read. Its claim keeps its own end. What found no place is printed, and a second run names an entry that has changed there since. One person carries a queue over, one run at a time.
+- **By hand.** A person may write straight on the form. The index follows: `august index --follow` stays, sees within seconds which issues were written by whatever hand, and mends their entries. It reads issues and writes only indexes.
 - **Broken by hand.** An issue that breaks the spec stops no other. Whatever shows it names the issue, the field and what is wrong, on standard error and under `broken` in the JSON, and ends with exit 6. Its entry in the index keeps what stood there before, with `broken` beside it, until the form is right again; its comments are counted all the same.
 - **Checked or not.** The validator names each break by the rule in the last table. What it could not read (a form it was not given) it lists as unread, never as good.
 
