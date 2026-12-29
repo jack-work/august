@@ -71,8 +71,28 @@ func (c *checker) changed(old, firsts World, form string, actor Actor, now time.
 		if parent := c.find(text(is["parent"])); parent != nil {
 			st.parentHolder = holder(parent.body, now)
 		}
+		if was != nil && st.copy() {
+			return
+		}
 		st.run()
 	}
+}
+
+func (st *step) copy() bool {
+	n := st.nodes[st.ref]
+	copied, instead := st.isCopy(n)
+	if !copied {
+		return false
+	}
+	if retired(st.after, text(st.after["id"])) && !retired(st.before, text(st.before["id"])) {
+		st.named("close", asObject(st.after["close"])["by"])
+		return true
+	}
+	if instead == "" {
+		instead = "no issue there"
+	}
+	st.add("lost_link", st.ref, "its parent does not point to it but to %s, so nothing is written here (august repair)", instead)
+	return true
 }
 
 func (st *step) run() {

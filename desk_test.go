@@ -320,3 +320,47 @@ func TestAPointerOverAnItemThatWentOnIsNamed(t *testing.T) {
 		t.Errorf("breaks %v, want erased", got)
 	}
 }
+
+func TestOneIssueCarriesOneClaim(t *testing.T) {
+	d, forms, item, left := moveOutThatStops(t)
+	must(t)(d.Claim(ctx, item, 0))
+	forms.By.Figaro = strings.Repeat("c", 32)
+	if _, err := d.Claim(ctx, left, 0); err == nil {
+		t.Error("the copy took a second claim")
+	}
+	if _, err := d.Comment(ctx, left, "Mine."); err == nil {
+		t.Error("the copy took a comment")
+	}
+}
+
+func TestACopyIsRetired(t *testing.T) {
+	for _, stops := range []bool{true, false} {
+		t.Run(fmt.Sprintf("by a stop %v", stops), func(t *testing.T) {
+			d, forms, item, left := moveOutThatStops(t)
+			if stops {
+				must(t)(d.Comment(ctx, item, "It has two holes."))
+				must(t)(d.Repair(ctx, left))
+			} else {
+				must(t)(d.Repair(ctx, left))
+				item = must(t)(d.New(ctx, august.Order{Parent: strings.SplitN(item, "#", 2)[0], Title: "Oil the gate", Text: "Done when quiet."}))
+				once := true
+				forms.Meanwhile = func(f *fake.Forms) error {
+					if !once {
+						return nil
+					}
+					once = false
+					_, err := d.Comment(ctx, item, "It squeaks.")
+					return err
+				}
+				must(t)(d.MoveOut(ctx, item))
+				forms.Meanwhile = nil
+			}
+			if got := issue(t, d, item)["comments"]; got == nil {
+				t.Error("the comment is lost")
+			}
+			if got := rules(t, d); len(got) > 0 {
+				t.Errorf("breaks %v, want none once the copy is retired", got)
+			}
+		})
+	}
+}

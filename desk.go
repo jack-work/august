@@ -130,6 +130,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 	var ids []string
 	born := map[string]string{}
 	bodies := map[string]object{}
+	var spare []string
 	now := d.Now().UTC().Truncate(time.Second)
 	for range tries {
 		boards, err := d.load(ctx, refs, false)
@@ -153,6 +154,9 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 				form, err := d.Forms.Mint(ctx, keys)
 				if err != nil {
 					return "", leftBehind(err, born)
+				}
+				if old := born[temp]; old != "" {
+					spare = append(spare, old)
 				}
 				born[temp], bodies[temp] = form, keys
 				if err := d.landed(ctx, form, 0, keys); err != nil {
@@ -185,10 +189,23 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 				touched = append(touched, born[temp])
 			}
 			d.follow(ctx, before, touched)
+			d.retireAll(ctx, spare)
 			return renamed(ref, born).(string), nil
 		}
 	}
 	return "", leftBehind(fmt.Errorf("%w, %d times in a row: try again", ErrMoved, tries), born)
+}
+
+func (d *Desk) retireAll(ctx context.Context, spare []string) {
+	for _, form := range spare {
+		b, err := d.Forms.Read(ctx, form)
+		if err == nil && asObject(b.Keys[d.Spec.FormKey])["parent"] != nil {
+			_, err = d.Repair(ctx, form)
+		}
+		if err != nil {
+			d.Behind = append(d.Behind, fmt.Errorf("%s is a copy nothing needs, and it could not be retired: %w", form, err))
+		}
+	}
 }
 
 func (d *Desk) landed(ctx context.Context, form string, from uint64, want object) error {

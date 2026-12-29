@@ -420,12 +420,31 @@ func (d *Desk) Repair(ctx context.Context, ref string) (string, error) {
 		dr.firsts = World{form: first}
 		children := within(parent, "children")
 		item := asObject(children[id])
-		if item != nil && item["form"] != form && !reflect.DeepEqual(item, asItem(asObject(first[dr.Spec.FormKey]))) {
-			return "", fmt.Errorf("%s is a copy of %s, which went on since at %s: nothing was changed", form, id, at)
+		copied := asObject(first[dr.Spec.FormKey])
+		_, instead, err := dr.Spec.locate(dr.world, at[:strings.IndexByte(at, '#')+1]+id)
+		switch {
+		case item == nil, reflect.DeepEqual(item, asItem(copied)):
+			children[id] = object{"form": form}
+		case item["form"] == form, retired(body, id):
+		case err != nil:
+			return "", err
+		case reflect.DeepEqual(body, copied):
+			dr.retire(body, instead)
+			return instead, nil
+		default:
+			return "", fmt.Errorf("%s was a copy of %s and both went on since: a person has to say which one counts", form, instead)
 		}
-		children[id] = object{"form": form}
 		return form + "#" + id, nil
 	})
+}
+
+func (d *draft) retire(body object, instead string) {
+	delete(body, "claim")
+	body["state"] = "closed"
+	body["close"] = object{
+		"by": d.actor.object(), "result": "superseded", "superseded_by": instead,
+		"proof": object{"kind": "reason", "value": "A copy that was left while the item was moved out; the item went on in its place."},
+	}
 }
 
 func within(body object, name string) object {

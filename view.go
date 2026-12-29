@@ -14,6 +14,7 @@ type View struct {
 	Ref       string            `json:"ref"`
 	Standing  string            `json:"standing"`
 	RanOut    bool              `json:"claim_ran_out,omitempty"`
+	CopyOf    string            `json:"copy_of,omitempty"`
 	BlockedBy []string          `json:"blocked_by,omitempty"`
 	WaitsFor  []string          `json:"waits_for,omitempty"`
 	Urgency   string            `json:"urgency"`
@@ -247,6 +248,9 @@ func (d *Desk) issues(ctx context.Context) ([]string, error) {
 func (c *checker) view(n *node, now time.Time) View {
 	v := View{Ref: n.ref, Standing: standing(n.body, now), Issue: n.body, Urgency: c.urgency(n, now, 0)}
 	v.RanOut = n.body["state"] == "claimed" && v.Standing == "new"
+	if copied, instead := c.isCopy(n); copied {
+		v.CopyOf = cmp.Or(instead, "nothing its parent knows")
+	}
 	if v.Standing == "closed" {
 		return v
 	}

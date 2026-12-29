@@ -5,6 +5,7 @@ Made from `spec.json` by `go test -run Page -update`; a test fails when the two 
 One issue is one figaro form, under the single key `august`. One key, because figaro checks a version for one key at a time: so each write is whole, or refused because someone else wrote first.
 
 - **Names.** An issue is written `@form#id`. An inline item lives in its parent's `children` under its id. Moved out, it keeps the id, and the old place points to the new form, so an old name still leads to it.
+- **A copy.** A stop in the middle of moving an item out can leave a copy of it. The parent decides which of the two is the issue: nothing is written to the other, a list marks it, and `august repair` links or retires it.
 - **Order.** Children run side by side; `after` names what must be closed first. Every open child keeps its parent from closing. `blocks` says more: the parent's work itself cannot go on.
 - **Worked out, never stored.** Blocked: a child with `blocks` is open. Waiting: something in `after` is open. A blocking child counts as at least as urgent as its parent. A claim that ran out counts as new.
 - **Praxis** breaks an issue up into children on evidence: a commit, a log, a page or a sentence. The evidence stays with the issue, and it is made again whenever new evidence shows that more is needed, also when the issue has children or is claimed. One plain item or one review needs none; two at once do.

@@ -277,6 +277,9 @@ func line(v august.View) string {
 	if by := name(v.Issue["claim"]); by != "" && !v.RanOut {
 		out = append(out, "held by "+by)
 	}
+	if v.CopyOf != "" {
+		out = append(out, "A COPY of "+v.CopyOf)
+	}
 	if v.RanOut {
 		out = append(out, "claim ran out")
 	}

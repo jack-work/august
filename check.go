@@ -74,6 +74,9 @@ func (s *Spec) examine(w World, roles Roles) *checker {
 	seen := map[string]string{}
 	for _, ref := range sorted(c.nodes) {
 		id := c.nodes[ref].ref[strings.IndexByte(ref, '#')+1:]
+		if copied, _ := c.isCopy(c.nodes[ref]); copied && retired(c.nodes[ref].body, id) {
+			continue
+		}
 		if first, ok := seen[id]; ok {
 			c.add("duplicate_id", ref, "also the id of %s", first)
 		}
@@ -419,6 +422,24 @@ func (c *checker) childrenOf(n *node) []*node {
 		}
 	}
 	return out
+}
+
+func (c *checker) isCopy(n *node) (copied bool, instead string) {
+	form, id, _ := strings.Cut(n.ref, "#")
+	up, _, _ := strings.Cut(n.parent, "#")
+	parent := asObject(c.world[up][c.spec.FormKey])
+	if n.inline || parent == nil || asObject(asObject(parent["children"])[id])["form"] == form {
+		return false, ""
+	}
+	if right := c.find(up + "#" + id); right != nil {
+		instead = right.ref
+	}
+	return true, instead
+}
+
+func retired(body object, id string) bool {
+	closing := asObject(body["close"])
+	return closing["result"] == "superseded" && strings.HasSuffix(text(closing["superseded_by"]), "#"+id)
 }
 
 func (c *checker) links(n *node) {
