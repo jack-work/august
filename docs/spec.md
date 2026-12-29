@@ -7,7 +7,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto), and an issue is stored as protobuf's own JSON: an enum by its name (`NEW`, `WONT_DO`), a long text in a field of its own (`text_blob`), a child as `{"item": ...}` or `{"form": "@..."}`. The command shows and takes the same names in small letters, as the tables below have them. Who may change what, and the limits, stand in `spec.json`. A field that neither knows is refused.
 
 - **Names.** An issue is written `@form#id`. An inline item lives in its parent's `children` under its id. Moved out, it keeps the id, and the old place points to the new form, so an old name still leads to it.
-- **Another parent.** `august move` hangs an issue under another one. Its asker or owner does it, a ring is refused, and so is a closed parent. An inline item gets a form of its own first. The old parent keeps a signpost, `{"form": "@...", "moved": true}`: old names go on leading to the issue, and it counts as a child no more. Three forms are written one after the other, the new parent first, so at every moment it hangs somewhere; after a stop the same command finishes it.
+- **Another parent.** `august move` hangs an issue under another one. Its asker or owner does it, if he may add a child to the new parent too; a ring is refused, and so is a closed parent. An inline item gets a form of its own first. The old parent keeps a signpost, `{"form": "@...", "moved": true}`: old names go on leading to the issue, and it counts as a child no more. Three forms are written one after the other, the new parent first, so at every moment it hangs somewhere; after a stop the same command finishes it.
 - **A copy.** A stop in the middle of moving an item out can leave a copy of it. The parent decides which of the two is the issue: nothing is written to the other, a list marks it, and `august repair` links or retires it.
 - **Order.** Children run side by side; `after` names what must be closed first. Every open child keeps its parent from closing. `blocks` says more: the parent's work itself cannot go on.
 - **Worked out, never stored.** Blocked: a child with `blocks` is open. Waiting: something in `after` is open. A blocking child counts as at least as urgent as its parent. A claim that ran out counts as new.
@@ -89,7 +89,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | comment | new, claimed, review, closed | same | anyone | add one; none is changed or removed |
 | child | new, claimed, review | same | asker, owner, holder | add one plain item or one review |
 | praxis | new, claimed, review | same | asker, owner, holder | break it up into children on the evidence it names; again when new evidence comes |
-| move | new, claimed, review | same | asker, owner | hang it under another issue; the old parent keeps a signpost, so old names still lead to it |
+| move | new, claimed, review | same | asker, owner | hang it under another issue, where the same one may add a child; the old parent keeps a signpost, so old names still lead to it |
 | move out | new, claimed, review, closed | same | anyone | an inline item gets a form of its own, word for word, and keeps its id; an action that makes it too big for its parent does so first |
 
 ## Who

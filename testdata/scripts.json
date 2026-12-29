@@ -109,6 +109,19 @@
     {"as": "lead", "run": ["show", "@1"], "has": ["blocked by @3#2", "@2#3"], "not": ["blocked by @3#2 @2#3"]},
     {"as": "lead", "run": ["validate", "@1", "@2", "@3"]}
   ]},
+  {"name": "nobody hangs work under the issue of another", "steps": [
+    {"as": "reader", "run": ["new", "--title", "Grind", "--text", "Ten sacks."]},
+    {"as": "lead", "run": ["new", "--title", "Clean the stones", "--text", "Bare."]},
+    {"as": "lead", "run": ["move", "@2", "--under", "@1"], "exit": 3, "has": ["wrong_party", "child is done by"]},
+    {"as": "lead", "run": ["claim", "@1"]},
+    {"as": "lead", "run": ["move", "@2", "--under", "@1"], "has": ["@2#2"]},
+    {"as": "lead", "run": ["new", "--title", "Winter work", "--text", "All of it."]},
+    {"as": "lead", "run": ["move", "@2", "--under", "@3"], "has": ["@2#2"]},
+    {"as": "lead", "run": ["give-up", "@1"]},
+    {"as": "lead", "run": ["move", "@2", "--under", "@1"], "exit": 3, "has": ["wrong_party", "child is done by"]},
+    {"as": "lead", "run": ["show", "@2"], "has": ["parent: @3#3"]},
+    {"as": "lead", "run": ["validate", "@1", "@2", "@3"]}
+  ]},
   {"name": "a question to a person", "steps": [
     {"as": "lead", "run": ["new", "--type", "question", "--title", "Sell the old stone?", "--text", "The buyer waits.", "--answerer", "miller", "--option", "sell", "--option", "keep"]},
     {"as": "lead", "run": ["list", "--answerer", "miller"], "has": ["@1#1", "waits for the answer of miller"]},

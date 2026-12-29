@@ -187,7 +187,7 @@
     {"name": "comment", "from": ["new", "claimed", "review", "closed"], "by": ["anyone"], "writes": ["comments"], "say": "add one; none is changed or removed"},
     {"name": "child", "from": ["new", "claimed", "review"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "add one plain item or one review"},
     {"name": "praxis", "from": ["new", "claimed", "review"], "by": ["asker", "owner", "holder"], "writes": ["children", "praxis"], "say": "break it up into children on the evidence it names; again when new evidence comes"},
-    {"name": "move", "from": ["new", "claimed", "review"], "by": ["asker", "owner"], "writes": ["parent"], "say": "hang it under another issue; the old parent keeps a signpost, so old names still lead to it"},
+    {"name": "move", "from": ["new", "claimed", "review"], "by": ["asker", "owner"], "writes": ["parent"], "say": "hang it under another issue, where the same one may add a child; the old parent keeps a signpost, so old names still lead to it"},
     {"name": "move out", "from": ["new", "claimed", "review", "closed"], "by": ["anyone"], "writes": ["children"], "say": "an inline item gets a form of its own, word for word, and keeps its id; an action that makes it too big for its parent does so first"}
   ],
   "checks": [

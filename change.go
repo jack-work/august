@@ -365,10 +365,20 @@ func (st *step) movedIn(pointer object) bool {
 	return body != nil && body["parent"] != st.ref
 }
 
+func (st *step) hungHere(was, is object) bool {
+	if len(st.before) == 0 || is["form"] == nil || is["moved"] == true {
+		return false
+	}
+	return was == nil && st.movedIn(is) || was["moved"] == true
+}
+
 func (st *step) children() {
 	old, now := asObject(st.before["children"]), asObject(st.after["children"])
 	form, _, _ := strings.Cut(st.ref, "#")
 	st.addition(old, now)
+	if slices.ContainsFunc(sorted(now), func(key string) bool { return st.hungHere(asObject(old[key]), asObject(now[key])) }) {
+		st.permit("child")
+	}
 	for _, key := range sorted(old) {
 		if now[key] == nil {
 			st.add("erased", st.ref, "item %s was removed: take it out instead", key)
