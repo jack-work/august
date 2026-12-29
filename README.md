@@ -2,7 +2,9 @@
 
 Work orders for a fleet of agents, as typed issues on [figaro](https://github.com/jack-work/figaro) forms.
 
-An issue lives on a figaro form, and `august` is the one way to make or change it. The command judges each change by a [spec](docs/spec.md) (who may change what, and when), writes it whole under the version it has read, and reads it back. Two who write at once lose nothing: one of them tries again.
+An issue is plain data on a figaro form. The command `august` is the main way to make and change one: it judges each change by a [spec](docs/spec.md) (who may change what, and when), writes it whole under the version it has read, and reads it back. Two who write at once lose nothing: one of them tries again.
+
+It is not the only way. What writes the form itself may do so by the same spec, and `august validate` names whatever breaks it, in the form and in its history. A Go package with a small, stable surface is being made beside the command.
 
 It is young. The spec may still change without a way back.
 
