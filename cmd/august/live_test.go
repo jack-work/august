@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -366,5 +367,87 @@ func TestAStrangerSocketIsNamed(t *testing.T) {
 	_, err := (&figaro.Forms{Socket: missing}).Read(context.Background(), "@"+strings.Repeat("0", 32))
 	if err == nil || !strings.Contains(err.Error(), missing) {
 		t.Errorf("got %v, want the socket named", err)
+	}
+}
+
+func TestAnOldQueueIsCarriedOverOnAFigaro(t *testing.T) {
+	h := liveFigaro(t)
+	ctx := context.Background()
+	s, err := august.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.seat(t, "Mill Lead", "lead")
+	until := time.Now().Add(48 * time.Hour).UTC().Truncate(time.Second).Format(time.RFC3339)
+	queue := map[string]any{
+		"held": map[string]any{"title": "Mend the sieve", "owner": "Mill Lead", "state": "claimed", "detail": strings.Repeat("Done when tight. ", 100),
+			"claimed_by": map[string]any{"role": "Mill Lead", "lease_until": until}},
+		"waits":    map[string]any{"title": "Paint the door", "owner": "Mill Lead", "state": "blocked", "blocked_on": "miller: red or green?", "links": []any{"mill/door"}},
+		"finished": map[string]any{"title": "Dig", "owner": "Mill Lead", "state": "done"},
+	}
+	_, open := h.enter(t, "lead")
+	from, err := open("").Mint(ctx, map[string]any{"name": "old queue", "queue": queue})
+	if err != nil {
+		t.Fatal(err)
+	}
+	was, err := open("").Read(ctx, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &august.Desk{Spec: s, Forms: open(""), Now: time.Now, NewID: august.RandomID}
+	table := august.Table{
+		Roles: map[string]string{"Mill Lead": "Mill Lead"}, People: map[string]string{"miller": "miller"},
+		States:     map[string]string{"posted": "new", "blocked": "new", "claimed": "claimed", "done": "closed"},
+		Priorities: map[string]string{"": "next"}, Text: []string{"detail"}, Comments: []string{"*"}, Blockers: []string{"blocked_on"},
+	}
+	carry := func(write bool) map[string]august.Carried {
+		t.Helper()
+		got := map[string]august.Carried{}
+		if err := d.Convert(ctx, from, table, write, func(one august.Carried) { got[one.Key] = one }); err != nil {
+			t.Fatal(err)
+		}
+		for key, one := range got {
+			if one.Problem != "" {
+				t.Fatalf("%s: %s", key, one.Problem)
+			}
+		}
+		return got
+	}
+	table.Read = map[string]string{}
+	for key, one := range carry(false) {
+		table.Read[key] = one.Digest
+	}
+	first, second := carry(true), carry(true)
+	for _, key := range []string{"held", "waits"} {
+		if first[key].Ref == "" || second[key].Ref != first[key].Ref || !second[key].There {
+			t.Fatalf("%s: first %+v, second %+v", key, first[key], second[key])
+		}
+	}
+	held, err := d.Show(ctx, first["held"].Ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim, _ := held.Issue["claim"].(map[string]any)
+	if held.Standing != "claimed" || claim["until"] != until || len(held.Texts) != 1 {
+		t.Errorf("the held one: %s until %v, %d long texts", held.Standing, claim["until"], len(held.Texts))
+	}
+	waits, err := d.Show(ctx, first["waits"].Ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(waits.BlockedBy) != 1 || len(waits.Children) != 1 || waits.Children[0].Issue["answerer"] != "miller" {
+		t.Errorf("the one that waits: blocked by %v, children %+v", waits.BlockedBy, waits.Children)
+	}
+	made, err := d.Index(ctx, "Mill Lead", august.Make)
+	if err != nil || len(made) != 1 || made[0].Issues != 3 {
+		t.Errorf("the index: %+v, err %v; want 3 issues", made, err)
+	}
+	r, err := d.Validate(ctx, nil)
+	if err != nil || len(r.Breaks)+len(r.Notes)+len(r.Unread) > 0 {
+		t.Errorf("breaks %v, notes %v, unread %v, err %v", r.Breaks, r.Notes, r.Unread, err)
+	}
+	now, err := open("").Read(ctx, from)
+	if err != nil || !reflect.DeepEqual(now, was) {
+		t.Errorf("the old queue was changed, err %v", err)
 	}
 }
