@@ -103,7 +103,15 @@ func TestAnIssueOutlivesItsMakerOnAFigaro(t *testing.T) {
 	long := strings.Repeat("The wheel stops at low water. ", 60)
 	for _, end := range []string{"reaped", "killed"} {
 		t.Run(end, func(t *testing.T) {
-			maker, err := a.Create(ctx, []string{"scratch"}, nil)
+			var life *rpc.FormPatch
+			if end == "reaped" {
+				ttl, err := figaro.Patch(nil, map[string]any{"system": map[string]any{"ttl": "3s"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				life = &ttl
+			}
+			maker, err := a.Create(ctx, []string{"scratch"}, life)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -120,24 +128,18 @@ func TestAnIssueOutlivesItsMakerOnAFigaro(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if end == "reaped" {
-				ttl, err := figaro.Patch(nil, map[string]any{"system": map[string]any{"ttl": "1s"}})
-				if err != nil {
+			if end == "killed" {
+				if _, err := a.Kill(ctx, rpc.KillRequest{FigaroID: maker.FigaroID, Recursive: true, Now: true}); err != nil {
 					t.Fatal(err)
 				}
-				t.Setenv("FIGARO_ARIA", "")
-				owner, err := sdk.DialAria(sdk.Addr{Endpoint: transport.UnixEndpoint(h.socket), ID: maker.FigaroID}, nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer owner.Close()
-				if _, err := owner.Set(ctx, ttl, 0); err != nil {
-					t.Fatal(err)
-				}
-			} else if _, err := a.Kill(ctx, rpc.KillRequest{FigaroID: maker.FigaroID, Recursive: true, Now: true}); err != nil {
-				t.Fatal(err)
 			}
 			if !eventually(func() bool { return isGone(t, a, maker.FigaroID) }) {
+				l, _ := a.List(ctx)
+				for _, row := range l.Figaros {
+					if row.ID == maker.FigaroID {
+						t.Logf("held by %q: %s; ttl %d ms, reaps at %d, now %d", row.HeldBy, row.HeldWhy, row.TTLMS, row.ReapsAt, time.Now().UnixMilli())
+					}
+				}
 				t.Fatalf("the maker is not %s after 30 s, so this shows nothing", end)
 			}
 			r, err := as("reader").Validate(ctx, []string{root, child})
