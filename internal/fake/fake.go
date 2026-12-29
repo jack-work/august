@@ -20,6 +20,7 @@ type Forms struct {
 	Now       func() time.Time
 	Patch     func(before, after map[string]any) (form.Patch, error)
 	Meanwhile func(*Forms) error
+	Backwards bool
 
 	held  map[string][]august.Writing
 	state map[string]form.Snapshot
@@ -52,6 +53,9 @@ func (f *Forms) Named(_ context.Context, prefix string) ([]august.Listed, error)
 		if name, _ := f.last(id).Keys["name"].(string); strings.HasPrefix(name, prefix) {
 			out = append(out, august.Listed{Form: id, Name: name})
 		}
+	}
+	if f.Backwards {
+		slices.Reverse(out)
 	}
 	return out, nil
 }

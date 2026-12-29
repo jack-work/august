@@ -153,14 +153,14 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 			if !reflect.DeepEqual(bodies[temp], keys) {
 				form, err := d.Forms.Mint(ctx, keys)
 				if err != nil {
-					return "", leftBehind(err, born)
+					return "", leftBehind(err, born, spare)
 				}
 				if old := born[temp]; old != "" {
 					spare = append(spare, old)
 				}
 				born[temp], bodies[temp] = form, keys
 				if err := d.landed(ctx, form, 0, keys); err != nil {
-					return "", leftBehind(err, born)
+					return "", leftBehind(err, born, spare)
 				}
 			}
 		}
@@ -177,10 +177,10 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 				break
 			}
 			if err != nil {
-				return "", leftBehind(err, born)
+				return "", leftBehind(err, born, spare)
 			}
 			if err := d.landed(ctx, form, boards[form].Version, keys); err != nil {
-				return "", leftBehind(err, born)
+				return "", leftBehind(err, born, spare)
 			}
 			touched = append(touched, form)
 		}
@@ -193,7 +193,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 			return renamed(ref, born).(string), nil
 		}
 	}
-	return "", leftBehind(fmt.Errorf("%w, %d times in a row: try again", ErrMoved, tries), born)
+	return "", leftBehind(fmt.Errorf("%w, %d times in a row: try again", ErrMoved, tries), born, spare)
 }
 
 func (d *Desk) retireAll(ctx context.Context, spare []string) {
@@ -219,11 +219,11 @@ func (d *Desk) landed(ctx context.Context, form string, from uint64, want object
 	return nil
 }
 
-func leftBehind(err error, born map[string]string) error {
+func leftBehind(err error, born map[string]string, spare []string) error {
 	if len(born) == 0 {
 		return err
 	}
-	var forms []string
+	forms := slices.Clone(spare)
 	for _, temp := range sorted(born) {
 		forms = append(forms, born[temp])
 	}

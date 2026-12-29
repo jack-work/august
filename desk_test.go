@@ -282,6 +282,9 @@ func rules(t *testing.T, d *august.Desk) []string {
 func moveOutThatStops(t *testing.T) (d *august.Desk, forms *fake.Forms, item, left string) {
 	t.Helper()
 	d, forms, parent := open(t)
+	if _, err := d.Index(ctx, "Mill Lead", august.Make); err != nil {
+		t.Fatal(err)
+	}
 	item = must(t)(d.New(ctx, august.Order{Parent: parent, Title: "Mend the sieve", Text: "Done when tight."}))
 	stop := errors.New("the power went")
 	forms.Meanwhile = func(*fake.Forms) error { return stop }
@@ -361,6 +364,34 @@ func TestACopyIsRetired(t *testing.T) {
 			if got := rules(t, d); len(got) > 0 {
 				t.Errorf("breaks %v, want none once the copy is retired", got)
 			}
+			ref, id, _ := strings.Cut(item, "#")
+			if v, err := d.Show(ctx, item); err != nil {
+				t.Fatal(err)
+			} else {
+				ref, _, _ = strings.Cut(v.Ref, "#")
+			}
+			for _, backwards := range []bool{false, true} {
+				forms.Backwards = backwards
+				entry, _ := indexOf(t, d, "Mill Lead")[id].(map[string]any)
+				if entry["state"] != "new" || entry["form"] != ref {
+					t.Errorf("backwards %v: the index says %v, want the live issue on %s", backwards, entry, ref)
+				}
+				if got := notes(t, d); len(got) > 0 {
+					t.Errorf("backwards %v: notes %v", backwards, got)
+				}
+				if _, err := d.Index(ctx, "Mill Lead", august.Rebuild); err != nil {
+					t.Fatal(err)
+				}
+			}
 		})
+	}
+}
+
+func TestALinkedChildStandsInTheIndex(t *testing.T) {
+	d, _, item, left := moveOutThatStops(t)
+	must(t)(d.Repair(ctx, left))
+	_, id, _ := strings.Cut(item, "#")
+	if entry, _ := indexOf(t, d, "Mill Lead")[id].(map[string]any); entry["form"] != left {
+		t.Errorf("the index says %v, want the item on %s", entry, left)
 	}
 }

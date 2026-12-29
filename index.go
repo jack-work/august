@@ -100,14 +100,29 @@ func (d *Desk) index(ctx context.Context, index, owner string, forms []string, w
 			maps.Copy(next, old)
 			maps.DeleteFunc(next, func(_ string, entry any) bool { return slices.Contains(forms, text(asObject(entry)["form"])) })
 		}
-		for _, form := range forms {
-			b, err := d.Forms.Read(ctx, form)
+		boards := map[string]Board{}
+		for look := slices.Clone(forms); len(look) > 0; look = look[1:] {
+			form := look[0]
+			if _, seen := boards[form]; seen {
+				continue
+			}
+			b, err := d.fetch(ctx, form, boards)
 			if err != nil {
 				return nil, err
+			}
+			if copied, err := d.isCopy(ctx, form, b.Keys, boards); err != nil {
+				return nil, err
+			} else if copied {
+				continue
 			}
 			for id, body := range d.issuesOn(b.Keys) {
 				if asObject(body["owner"])["form"] == owner {
 					next[id] = d.entry(ctx, form, id, b.Keys, body, asObject(old[id]), now, whole)
+				}
+			}
+			for id, child := range asObject(asObject(b.Keys[d.Spec.FormKey])["children"]) {
+				if to := text(asObject(child)["form"]); to != "" && next[id] == nil && !whole {
+					look = append(look, to)
 				}
 			}
 		}
@@ -128,6 +143,26 @@ func (d *Desk) index(ctx context.Context, index, owner string, forms []string, w
 		}
 	}
 	return nil, fmt.Errorf("%w, %d times in a row", ErrMoved, tries)
+}
+
+func (d *Desk) isCopy(ctx context.Context, form string, keys object, boards map[string]Board) (bool, error) {
+	parent := text(asObject(keys[d.Spec.FormKey])["parent"])
+	up, _, _ := strings.Cut(parent, "#")
+	if parent == "" {
+		return false, nil
+	}
+	above, seen := boards[up]
+	if !seen {
+		var err error
+		if above, err = d.Forms.Read(ctx, up); errors.Is(err, ErrNoForm) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
+	}
+	c := d.Spec.examine(World{form: keys, up: above.Keys}, nil)
+	copied, _ := c.isCopy(c.nodes[form+"#"+text(asObject(keys[d.Spec.FormKey])["id"])])
+	return copied, nil
 }
 
 func differing(old, next object, over func(any) bool) []string {
