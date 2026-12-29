@@ -395,3 +395,38 @@ func TestALinkedChildStandsInTheIndex(t *testing.T) {
 		t.Errorf("the index says %v, want the item on %s", entry, left)
 	}
 }
+
+func TestWhatDoesNotReadIsNotTakenForClosed(t *testing.T) {
+	d, forms, ref := open(t)
+	const lost = "@0000000000000000000000000000dead"
+	form, _, _ := strings.Cut(ref, "#")
+	put := func(field string, value any) {
+		t.Helper()
+		b, err := forms.Read(ctx, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Keys["august"].(map[string]any)[field] = value
+		if err := forms.Put(form, b.Keys); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused := func(err error, rule string) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), rule) || !strings.Contains(err.Error(), lost) {
+			t.Errorf("got %v, want %s with the form that is gone", err, rule)
+		}
+	}
+	put("after", []any{lost + "#0000000000d1"})
+	_, err := d.Claim(ctx, ref, 0)
+	refused(err, "must_wait")
+	put("after", []any{})
+	must(t)(d.Claim(ctx, ref, 0))
+	put("children", map[string]any{"0000000000d2": map[string]any{"form": lost}})
+	done := august.Closing{Result: "done", Proof: "log", Value: "mill/wheel.log"}
+	_, err = d.Close(ctx, ref, done)
+	refused(err, "open_child")
+	if _, err := d.Close(ctx, ref, august.Closing{Result: "obsolete", Proof: "reason", Value: "The mill is sold."}); err != nil {
+		t.Errorf("nobody can end it: %v", err)
+	}
+}

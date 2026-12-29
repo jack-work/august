@@ -235,6 +235,9 @@ func (st *step) move() {
 	case "close", "answer", "take out", "pass":
 		closing := asObject(st.after["close"])
 		st.named("close", closing["by"])
+		if result == "done" {
+			st.childrenRead()
+		}
 		var worked any
 		if fits[i].Name == "pass" {
 			worked = asObject(st.before["claim"])["by"]
@@ -278,8 +281,19 @@ func (st *step) mayStart() {
 	}
 	after, _ := st.after["after"].([]any)
 	for _, ref := range after {
-		if first := st.settled(text(ref)); first != nil && first.body["state"] != "closed" {
+		if first := st.settled(text(ref)); first == nil {
+			st.add("must_wait", st.ref, "%s does not read, so nobody knows whether it is closed", text(ref))
+		} else if first.body["state"] != "closed" {
 			st.add("must_wait", st.ref, "%s is still open", first.ref)
+		}
+	}
+}
+
+func (st *step) childrenRead() {
+	form, _, _ := strings.Cut(st.ref, "#")
+	for _, key := range sorted(asObject(st.after["children"])) {
+		if at := form + "#" + key; !st.signs[at] && st.find(at) == nil {
+			st.add("open_child", st.ref, "%s does not read, so nobody knows whether it is closed", st.moved[at])
 		}
 	}
 }
