@@ -7,6 +7,7 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 - **Names.** An issue is written `@form#id`. An inline item lives in its parent's `children` under its id. Moved out, it keeps the id, and the old place points to the new form, so an old name still leads to it.
 - **Order.** Children run side by side; `after` names what must be closed first. Every open child keeps its parent from closing. `blocks` says more: the parent's work itself cannot go on.
 - **Worked out, never stored.** Blocked: a child with `blocks` is open. Waiting: something in `after` is open. A blocking child counts as at least as urgent as its parent. A claim that ran out counts as new.
+- **Praxis** breaks an issue up into children on evidence: a commit, a log, a page or a sentence. The evidence stays with the issue, and new evidence may bring another praxis. One plain item or one review needs none; two at once do.
 - **Another try is another child.** Each attempt is a child with its own claim, log and result. A failed one is closed as superseded by the next, with its log as the proof.
 - **Long texts** live on a form of their own, written once, named with length and sha256. Not in the captains-log: the text then stands wherever its issue stands, under the same rights, and needs no commit.
 - **Who a party is.** Seats change hands. One who is written down with a role stands for the role: whoever holds it now may do what he could, and he himself no longer. One without a role stands for that figaro alone; what such a figaro asked, the owner may change in its place.
@@ -37,7 +38,8 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | `blocks` | true: the parent's work cannot go on before it is closed | always with place child or inline | asker, owner, parent_holder; while new or claimed |
 | `after` | issues that must be closed before it is claimed; none: side by side | may be | asker, owner, holder, parent_holder; while new or claimed |
 | `not_before` | it is not claimed before this time | may be | asker, owner; while new or claimed |
-| `children` | by id: an item written out here, or a pointer to its own form | may be, with place root or child | only by: child, move out |
+| `children` | by id: an item written out here, or a pointer to its own form | may be, with place root or child | only by: child, praxis, move out |
+| `praxis` | by id: on what evidence it was broken up, and into what | may be, with place root or child | only by: praxis |
 | `comments` | by id: who said what, and when | may be | only by: comment |
 
 ## Types
@@ -68,7 +70,8 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | take out | new, claimed | closed | asker, owner, parent_holder | end it undone, with the reason (wont-do, obsolete, superseded) |
 | reopen | closed | new | asker, owner | only with a comment that says why |
 | comment | new, claimed, closed | same | anyone | add one; none is changed or removed |
-| child | new, claimed | same | asker, owner, holder | add an item or a review |
+| child | new, claimed | same | asker, owner, holder | add one plain item or one review |
+| praxis | new, claimed | same | asker, owner, holder | break it up into children on the evidence it names; again when new evidence comes |
 | move out | new, claimed, closed | same | asker, owner, holder | an inline item gets a form of its own and keeps its id |
 
 ## Who
@@ -122,6 +125,10 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | proof | `value` | the commit, path, address, sentence or words | always |
 | proof | `where` | where and when he said it | always with proof answer |
 | proof | `option` | the option he chose | may be, with proof answer |
+| praxis | `by` | who broke it up | always |
+| praxis | `at` | when | always |
+| praxis | `evidence` | what was found | always |
+| praxis | `made` | the children it made | always |
 | comment | `by` | its author | always |
 | comment | `at` | when it was said | always |
 | comment | `text` | what was said | always |
@@ -155,8 +162,9 @@ One issue is one figaro form, under the single key `august`. One key, because fi
 | `fixed_field` | a change | a field that never changes, or not in this state, was changed |
 | `wrong_party` | a change | the one who acted may not do this |
 | `no_such_step` | a change | no action leads from the old state to the new one |
-| `wrong_name` | a change | asked, claim, close or a comment names another than the one who acted |
-| `erased` | a change | an issue, item or comment was removed, or a comment was changed |
+| `wrong_name` | a change | asked, claim, close, a praxis or a comment names another than the one who acted |
+| `no_evidence` | a change | broken up without a praxis, or a praxis that does not name the children it made |
+| `erased` | a change | an issue, item or comment was removed, or a comment or a praxis was changed |
 | `claim_term` | a change | a claim that ends in the past or runs longer than claim_hours |
 | `must_wait` | a change | claimed before not_before or while something in after is open |
 | `reopened_without_why` | a change | reopened without a comment by the same one |
@@ -345,6 +353,24 @@ Form `@00000000000000000000000000000b01`:
     },
     "id": "0000000000b1",
     "owner": "Mill Lead",
+    "praxis": {
+      "0000000000b7": {
+        "at": "2026-01-05T09:00:00Z",
+        "by": {
+          "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "role": "Mill Lead"
+        },
+        "evidence": {
+          "kind": "log",
+          "value": "mill/first-look.log"
+        },
+        "made": [
+          "0000000000b2",
+          "0000000000b3",
+          "0000000000b4"
+        ]
+      }
+    },
     "priority": "now",
     "spec": 1,
     "state": "claimed",

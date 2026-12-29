@@ -1,0 +1,202 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jack-work/august"
+	"github.com/jack-work/august/internal/fake"
+)
+
+type step struct {
+	As    string
+	Later string
+	Seat  map[string]string
+	Run   []string
+	Stdin string
+	Fill  int
+	Keep  string
+	Exit  int
+	Has   []string
+	Not   []string
+}
+
+type script struct {
+	Name  string
+	Steps []step
+}
+
+type house interface {
+	seat(t *testing.T, role, player string)
+	enter(t *testing.T, player string) (figaroID string, forms func(person string) august.Forms)
+}
+
+type minting struct {
+	august.Forms
+	made *[]string
+}
+
+func (m minting) Mint(ctx context.Context, keys map[string]any) (string, error) {
+	form, err := m.Forms.Mint(ctx, keys)
+	if err == nil {
+		*m.made = append(*m.made, form)
+	}
+	return form, err
+}
+
+func TestScriptsOnTheFake(t *testing.T) {
+	play(t, func(now func() time.Time) house {
+		return &fakeHouse{forms: fake.New(now), seats: map[string]string{}}
+	})
+}
+
+func play(t *testing.T, open func(now func() time.Time) house) {
+	raw, err := os.ReadFile("../../testdata/scripts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scripts []script
+	if err := strict(raw, &scripts); err != nil || len(scripts) == 0 {
+		t.Fatal(len(scripts), err)
+	}
+	for n, s := range scripts {
+		t.Run(s.Name, func(t *testing.T) {
+			base := time.Now().UTC().Truncate(time.Second)
+			var later time.Duration
+			now := func() time.Time { return base.Add(later) }
+			h := open(now)
+			h.seat(t, "Mill Lead", "lead")
+			h.seat(t, "Mill Reader", "reader")
+			var made []string
+			kept := map[string]string{}
+			ids := 0
+			id := func(n2 int) string { return fmt.Sprintf("%06x%06x", n+1, n2) }
+			said := func(text string) string { return expand(text, made, id, kept, base) }
+			for i, st := range s.Steps {
+				for role, player := range st.Seat {
+					h.seat(t, role, player)
+				}
+				later = 0
+				if st.Later != "" {
+					if later, err = time.ParseDuration(st.Later); err != nil {
+						t.Fatal(err)
+					}
+				}
+				args := make([]string, len(st.Run))
+				for k, arg := range st.Run {
+					args[k] = said(arg)
+				}
+				figaroID, forms := h.enter(t, st.As)
+				var out bytes.Buffer
+				code := run(context.Background(), &app{
+					forms:  func(person string) august.Forms { return minting{forms(person), &made} },
+					figaro: figaroID,
+					user:   st.As,
+					now:    now,
+					newID:  func() string { ids++; return id(ids) },
+					read:   func(_ string, in io.Reader) ([]byte, error) { return io.ReadAll(in) },
+					in:     strings.NewReader(st.Stdin + strings.Repeat("grain ", st.Fill)),
+					out:    &out,
+					err:    &out,
+				}, args)
+				if code != st.Exit {
+					t.Fatalf("step %d, %s %q: exit %d, want %d\n%s", i+1, st.As, args, code, st.Exit, &out)
+				}
+				for _, want := range st.Has {
+					if !strings.Contains(out.String(), said(want)) {
+						t.Errorf("step %d, %s %q: no %q in\n%s", i+1, st.As, args, said(want), &out)
+					}
+				}
+				for _, no := range st.Not {
+					if strings.Contains(out.String(), said(no)) {
+						t.Errorf("step %d, %s %q: %q in\n%s", i+1, st.As, args, said(no), &out)
+					}
+				}
+				if st.Keep != "" {
+					kept[st.Keep] = strings.Fields(out.String())[0]
+				}
+			}
+		})
+	}
+}
+
+var token = regexp.MustCompile(`@[0-9]+\b|#[0-9]+\b|\$\+[0-9]+h|\$[a-z]+`)
+
+func expand(text string, made []string, id func(int) string, kept map[string]string, base time.Time) string {
+	return token.ReplaceAllStringFunc(text, func(s string) string {
+		var n int
+		switch {
+		case strings.HasPrefix(s, "$+"):
+			fmt.Sscanf(s, "$+%dh", &n)
+			return base.Add(time.Duration(n) * time.Hour).Format(time.RFC3339)
+		case strings.HasPrefix(s, "$"):
+			return kept[s[1:]]
+		case strings.HasPrefix(s, "#"):
+			fmt.Sscanf(s, "#%d", &n)
+			return "#" + id(n)
+		}
+		fmt.Sscanf(s, "@%d", &n)
+		if n > len(made) {
+			return fmt.Sprintf("@%032x", n)
+		}
+		return made[n-1]
+	})
+}
+
+type fakeHouse struct {
+	forms *fake.Forms
+	seats map[string]string
+}
+
+var players = map[string]string{
+	"lead": strings.Repeat("a", 32), "reader": strings.Repeat("b", 32),
+	"lane": strings.Repeat("c", 32), "heir": strings.Repeat("f", 32),
+}
+
+func (h *fakeHouse) seat(_ *testing.T, role, player string) { h.seats[role] = player }
+
+func (h *fakeHouse) enter(_ *testing.T, player string) (string, func(string) august.Forms) {
+	by := august.Caller{Figaro: players[player]}
+	for role, who := range h.seats {
+		if who == player {
+			by.Roles = append(by.Roles, role)
+		}
+	}
+	return by.Figaro, func(person string) august.Forms {
+		if by.Figaro == "" {
+			by.Person = person
+		}
+		h.forms.By = by
+		return h.forms
+	}
+}
+
+func TestEveryCommandHelps(t *testing.T) {
+	for _, v := range verbs {
+		var out bytes.Buffer
+		if code := run(context.Background(), &app{out: &out, err: &out}, []string{v.name, "--help"}); code != 0 {
+			t.Errorf("%s --help: exit %d", v.name, code)
+		}
+		for _, want := range []string{"usage: august " + v.name, "august " + v.name, "--json"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%s --help lacks %q", v.name, want)
+			}
+		}
+	}
+}
+
+func TestSpecIsPrintedAsJSON(t *testing.T) {
+	var out bytes.Buffer
+	code := run(context.Background(), &app{forms: func(string) august.Forms { return nil }, out: &out, err: &out}, []string{"spec", "--json"})
+	if code != 0 || !json.Valid(out.Bytes()) {
+		t.Errorf("exit %d, %.200s", code, &out)
+	}
+}

@@ -1,0 +1,229 @@
+package august
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+type View struct {
+	Ref       string            `json:"ref"`
+	Standing  string            `json:"standing"`
+	RanOut    bool              `json:"claim_ran_out,omitempty"`
+	BlockedBy []string          `json:"blocked_by,omitempty"`
+	WaitsFor  []string          `json:"waits_for,omitempty"`
+	Urgency   string            `json:"urgency"`
+	Issue     map[string]any    `json:"issue"`
+	Texts     map[string]string `json:"texts,omitempty"`
+	Children  []View            `json:"children,omitempty"`
+}
+
+type Filter struct {
+	Owner    string
+	Standing string
+	Answerer string
+	Mine     bool
+}
+
+type Listing struct {
+	Issues []View   `json:"issues"`
+	Unread []string `json:"unread,omitempty"`
+}
+
+func (d *Desk) Show(ctx context.Context, ref string) (View, error) {
+	boards, err := d.load(ctx, []string{ref}, true)
+	if err != nil {
+		return View{}, err
+	}
+	w := worldOf(boards)
+	_, at, err := d.Spec.locate(w, ref)
+	if err != nil {
+		return View{}, err
+	}
+	c, now := d.Spec.examine(w), d.Now().UTC()
+	v := c.view(c.nodes[at], now)
+	for _, child := range c.childrenOf(c.nodes[at]) {
+		v.Children = append(v.Children, c.view(child, now))
+	}
+	v.Texts = map[string]string{}
+	for form, keys := range w {
+		if said, ok := asObject(keys[d.Spec.BlobKey])["text"].(string); ok {
+			v.Texts[form] = said
+		}
+	}
+	return v, nil
+}
+
+func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {
+	var out Listing
+	forms, err := d.Forms.Issues(ctx)
+	if err != nil {
+		return out, err
+	}
+	var caller Caller
+	if f.Mine {
+		if caller, err = d.Forms.Caller(ctx); err != nil {
+			return out, err
+		}
+	}
+	boards := map[string]Board{}
+	for _, form := range forms {
+		if _, err := d.fetch(ctx, form, boards); err != nil && !errors.Is(err, ErrNoForm) {
+			out.Unread = append(out.Unread, form)
+		}
+	}
+	c, now := d.Spec.examine(worldOf(boards)), d.Now().UTC()
+	for _, ref := range sorted(c.nodes) {
+		v := c.view(c.nodes[ref], now)
+		body := v.Issue
+		if f.Owner != "" && body["owner"] != f.Owner ||
+			f.Answerer != "" && body["answerer"] != f.Answerer ||
+			f.Mine && !isMine(holder(body, now), caller) ||
+			f.Standing == "open" && v.Standing == "closed" ||
+			f.Standing != "open" && f.Standing != "all" && f.Standing != v.Standing {
+			continue
+		}
+		out.Issues = append(out.Issues, v)
+	}
+	rank := d.Spec.names("priorities")
+	slices.SortStableFunc(out.Issues, func(a, b View) int {
+		return cmp.Or(
+			cmp.Compare(slices.Index(rank, a.Urgency), slices.Index(rank, b.Urgency)),
+			askedAt(a.Issue).Compare(askedAt(b.Issue)),
+		)
+	})
+	return out, nil
+}
+
+func isMine(by object, caller Caller) bool {
+	for _, role := range append(slices.Clone(caller.Roles), "") {
+		if answersFor(by, Actor{Role: role, Figaro: caller.Figaro, Person: caller.Person}.object()) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Desk) Validate(ctx context.Context, refs []string) (Report, error) {
+	if len(refs) == 0 {
+		forms, err := d.Forms.Issues(ctx)
+		if err != nil || len(forms) == 0 {
+			return Report{}, err
+		}
+		refs = forms
+	}
+	boards, err := d.load(ctx, refs, true)
+	if err != nil {
+		return Report{}, err
+	}
+	now := d.Spec.Check(worldOf(boards))
+	for _, ref := range refs {
+		form, _, _ := strings.Cut(ref, "#")
+		past, err := d.past(ctx, form, boards)
+		if err != nil {
+			now.Unread = append(now.Unread, fmt.Sprintf("history of %s: %v", form, err))
+		}
+		now.Breaks = append(now.Breaks, past...)
+	}
+	return now, nil
+}
+
+type Writing struct {
+	Version uint64
+	At      time.Time
+	By      Caller
+	Keys    map[string]any
+}
+
+func (d *Desk) past(ctx context.Context, form string, boards map[string]Board) ([]Break, error) {
+	log, err := d.Forms.History(ctx, form)
+	if err != nil {
+		return nil, err
+	}
+	var out []Break
+	for i, is := range log {
+		before, after := worldOf(boards), worldOf(boards)
+		delete(before, form)
+		if i > 0 {
+			before[form] = log[i-1].Keys
+		}
+		after[form] = is.Keys
+		var worst []Break
+		moved := asObject(is.Keys[d.Spec.FormKey])["parent"] != nil
+		for n, role := range append(slices.Clone(is.By.Roles), "") {
+			var found []Break
+			for _, b := range d.Spec.CheckChange(before, after, Actor{Role: role, Figaro: is.By.Figaro, Person: is.By.Person}, is.At).Breaks {
+				if d.judgesPast(b.Rule, is) && !(i == 0 && moved && (b.Rule == "no_such_step" || b.Rule == "wrong_name")) {
+					b.At = fmt.Sprintf("%s version %d", b.At, is.Version)
+					found = append(found, b)
+				}
+			}
+			if n == 0 || len(found) < len(worst) {
+				worst = found
+			}
+		}
+		out = append(out, worst...)
+	}
+	return out, nil
+}
+
+func (d *Desk) judgesPast(rule string, is Writing) bool {
+	switch rule {
+	case "must_wait":
+		return false
+	case "wrong_name", "wrong_party":
+		return is.By.Figaro != ""
+	case "claim_term":
+		return !is.At.IsZero()
+	}
+	return slices.ContainsFunc(d.Spec.Checks, func(c Check) bool { return c.Name == rule && c.When == "change" })
+}
+
+func IsIssueName(name string) bool {
+	id, ok := strings.CutPrefix(name, namedAs)
+	return ok && idShape.MatchString(id)
+}
+
+func (c *checker) view(n *node, now time.Time) View {
+	v := View{Ref: n.ref, Standing: standing(n.body, now), Issue: n.body, Urgency: c.urgency(n, now, 0)}
+	v.RanOut = n.body["state"] == "claimed" && v.Standing == "new"
+	if v.Standing == "closed" {
+		return v
+	}
+	for _, child := range c.childrenOf(n) {
+		if child.body["blocks"] == true && child.body["state"] != "closed" {
+			v.BlockedBy = append(v.BlockedBy, child.ref)
+		}
+	}
+	after, _ := n.body["after"].([]any)
+	for _, ref := range after {
+		first := c.settled(text(ref))
+		if first == nil {
+			v.WaitsFor = append(v.WaitsFor, text(ref)+" (not read)")
+		} else if first.body["state"] != "closed" {
+			v.WaitsFor = append(v.WaitsFor, first.ref)
+		}
+	}
+	if at, ok := clock(n.body["not_before"]); ok && at.After(now) {
+		v.WaitsFor = append(v.WaitsFor, text(n.body["not_before"]))
+	}
+	return v
+}
+
+func (c *checker) urgency(n *node, now time.Time, depth int) string {
+	own := text(n.body["priority"])
+	parent := c.find(n.parent)
+	if n.body["blocks"] != true || parent == nil || depth > len(c.nodes) || standing(parent.body, now) == "closed" {
+		return own
+	}
+	rank := c.spec.names("priorities")
+	above := c.urgency(parent, now, depth+1)
+	if slices.Index(rank, above) < slices.Index(rank, own) {
+		return above
+	}
+	return own
+}

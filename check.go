@@ -134,6 +134,18 @@ func (c *checker) issue(n *node) {
 	if options, _ := n.body["options"].([]any); proof["option"] != nil && !slices.Contains(options, proof["option"]) {
 		c.add("bad_proof", n.ref, "%v is none of the options", proof["option"])
 	}
+	c.praxis(n)
+}
+
+func (c *checker) praxis(n *node) {
+	for _, key := range sorted(asObject(n.body["praxis"])) {
+		made, _ := asObject(asObject(n.body["praxis"])[key])["made"].([]any)
+		for _, id := range made {
+			if asObject(n.body["children"])[text(id)] == nil {
+				c.add("dangling", n.ref, "praxis %s: there is no child %v", key, id)
+			}
+		}
+	}
 }
 
 func circumstances(body object, inline bool) map[string]string {
@@ -148,7 +160,6 @@ func circumstances(body object, inline bool) map[string]string {
 		"type":   text(body["type"]),
 		"state":  text(body["state"]),
 		"result": text(asObject(body["close"])["result"]),
-		"proof":  text(asObject(asObject(body["close"])["proof"])["kind"]),
 	}
 }
 
@@ -169,6 +180,10 @@ func (s *Spec) belongs(f Field, now map[string]string) (yes, known bool) {
 
 func (c *checker) shape(at, name string, body object, now map[string]string) {
 	fields := c.spec.Shapes[name]
+	if name == "proof" {
+		now = maps.Clone(now)
+		now["proof"] = text(body["kind"])
+	}
 	for _, key := range sorted(body) {
 		if !slices.ContainsFunc(fields, func(f Field) bool { return f.Name == key }) {
 			c.add("unknown_field", at, "%s: a %s has no such field", key, name)
@@ -276,6 +291,9 @@ func (c *checker) value(at string, f Field, value any, now map[string]string) {
 		if !ok {
 			wrong("a list")
 			return
+		}
+		if f.Required && len(items) == 0 {
+			wrong("at least one")
 		}
 		for _, item := range items {
 			c.value(at, Field{Name: f.Name, Kind: f.Of}, item, now)

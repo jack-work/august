@@ -1,0 +1,305 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jack-work/august"
+)
+
+var version = "dev"
+
+const (
+	exitFailed  = 1
+	exitUsage   = 2
+	exitRefused = 3
+	exitMoved   = 4
+	exitMissing = 5
+)
+
+type app struct {
+	forms  func(person string) august.Forms
+	figaro string
+	user   string
+	now    func() time.Time
+	newID  func() string
+	read   func(path string, in io.Reader) ([]byte, error)
+	in     io.Reader
+	out    io.Writer
+	err    io.Writer
+}
+
+type usage struct{ said string }
+
+func (u usage) Error() string { return u.said }
+
+func badUse(format string, args ...any) error { return usage{fmt.Sprintf(format, args...)} }
+
+type call struct {
+	*app
+	verb   *verb
+	flags  *flag.FlagSet
+	args   []string
+	json   bool
+	as     string
+	person string
+	desk   *august.Desk
+	do     func(context.Context) error
+}
+
+func run(ctx context.Context, a *app, args []string) int {
+	if len(args) == 0 {
+		fmt.Fprint(a.err, overview())
+		return exitUsage
+	}
+	switch args[0] {
+	case "-h", "--help", "help":
+		if len(args) > 1 {
+			if v := verbNamed(args[1]); v != nil {
+				fmt.Fprint(a.out, v.help(newCall(a, v)))
+				return 0
+			}
+			fmt.Fprintf(a.err, "august: there is no command %q\n", args[1])
+			return exitUsage
+		}
+		fmt.Fprint(a.out, overview())
+		return 0
+	case "--version", "version":
+		fmt.Fprintln(a.out, "august", version)
+		return 0
+	}
+	v := verbNamed(args[0])
+	if v == nil {
+		fmt.Fprintf(a.err, "august: there is no command %q; august help lists them\n", args[0])
+		return exitUsage
+	}
+	c := newCall(a, v)
+	if err := c.parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(a.out, v.help(newCall(a, v)))
+			return 0
+		}
+		return c.fail(err)
+	}
+	if err := c.open(); err != nil {
+		return c.fail(err)
+	}
+	if err := c.do(ctx); err != nil {
+		return c.fail(err)
+	}
+	return 0
+}
+
+func newCall(a *app, v *verb) *call {
+	c := &call{app: a, verb: v, flags: flag.NewFlagSet(v.name, flag.ContinueOnError)}
+	c.flags.SetOutput(io.Discard)
+	c.flags.BoolVar(&c.json, "json", false, "print JSON")
+	if v.writes {
+		c.flags.StringVar(&c.as, "as", "", "the role you act for, when you hold several")
+		c.flags.StringVar(&c.person, "person", "", "who you are at a terminal (default: your user name)")
+	}
+	c.do = v.define(c)
+	return c
+}
+
+func (c *call) parse(args []string) error {
+	for {
+		if err := c.dashValue(args); err != nil {
+			return err
+		}
+		if err := c.flags.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return err
+			}
+			return badUse("%v", err)
+		}
+		ended := len(args) > c.flags.NArg() && args[len(args)-c.flags.NArg()-1] == "--"
+		args = c.flags.Args()
+		if len(args) == 0 || ended {
+			c.args = append(c.args, args...)
+			break
+		}
+		c.args = append(c.args, args[0])
+		args = args[1:]
+	}
+	if len(c.args) < c.verb.least || c.verb.most >= 0 && len(c.args) > c.verb.most {
+		return badUse("usage: august %s", c.verb.synopsis)
+	}
+	return nil
+}
+
+func (c *call) dashValue(args []string) error {
+	for i := 0; i+1 < len(args); i++ {
+		name := strings.TrimLeft(args[i], "-")
+		if args[i] == "--" || name == args[i] {
+			return nil
+		}
+		f := c.flags.Lookup(name)
+		if f == nil {
+			continue
+		}
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+			continue
+		}
+		if len(args[i+1]) > 1 && strings.HasPrefix(args[i+1], "-") {
+			return badUse("--%s wants a value, not %q; write --%s=%s if you mean it", name, args[i+1], name, args[i+1])
+		}
+		i++
+	}
+	return nil
+}
+
+func (c *call) open() error {
+	if c.person != "" && c.figaro != "" {
+		return badUse("--person is for a person at a terminal, and this is figaro %s", c.figaro)
+	}
+	if c.person == "" {
+		c.person = c.user
+	}
+	s, err := august.Load()
+	if err != nil {
+		return err
+	}
+	c.desk = &august.Desk{Spec: s, Forms: c.forms(c.person), Now: c.now, NewID: c.newID, As: c.as}
+	return nil
+}
+
+func (c *call) fail(err error) int {
+	code := exitFailed
+	var refused *august.Refused
+	var use usage
+	var breaks []august.Break
+	switch {
+	case errors.As(err, &use), errors.Is(err, august.ErrInput):
+		code = exitUsage
+	case errors.As(err, new(found)):
+		code = exitRefused
+	case errors.As(err, &refused):
+		code, breaks = exitRefused, refused.Breaks
+	case errors.Is(err, august.ErrSecret):
+		code = exitRefused
+	case errors.Is(err, august.ErrMoved):
+		code = exitMoved
+	case errors.Is(err, august.ErrNoForm), errors.Is(err, august.ErrNoIssue):
+		code = exitMissing
+	}
+	if c.json && !errors.As(err, new(found)) {
+		c.print(map[string]any{"error": err.Error(), "exit": code, "breaks": breaks})
+	}
+	fmt.Fprintf(c.err, "august %s: %v\n", c.verb.name, err)
+	return code
+}
+
+func (c *call) print(v any) {
+	e := json.NewEncoder(c.out)
+	e.SetEscapeHTML(false)
+	e.SetIndent("", "  ")
+	if err := e.Encode(v); err != nil {
+		fmt.Fprintln(c.err, "august:", err)
+	}
+}
+
+func (c *call) told(ctx context.Context, ref string, err error) error {
+	if err != nil {
+		return err
+	}
+	v, err := c.desk.Show(ctx, ref)
+	if err != nil {
+		return fmt.Errorf("it is written, %s, and does not read: %w", ref, err)
+	}
+	if c.json {
+		c.print(v)
+		return nil
+	}
+	fmt.Fprintln(c.out, line(v))
+	return nil
+}
+
+type words []string
+
+func (w *words) String() string     { return strings.Join(*w, ", ") }
+func (w *words) Set(s string) error { *w = append(*w, s); return nil }
+
+type said struct{ text, file string }
+
+func (s *said) define(c *call, name, what string) {
+	c.flags.StringVar(&s.text, name, "", what)
+	c.flags.StringVar(&s.file, name+"-file", "", "the same out of a file, - is standard input")
+}
+
+func (s *said) get(c *call, name string) (string, error) {
+	if s.file == "" {
+		return s.text, nil
+	}
+	if s.text != "" {
+		return "", badUse("--%s or --%s-file, not both", name, name)
+	}
+	raw, err := c.read(s.file, c.in)
+	return strings.TrimSpace(string(raw)), err
+}
+
+func proof(flagName, given string) (kind, value string, err error) {
+	kind, value, ok := strings.Cut(given, ":")
+	if !ok || strings.TrimSpace(value) == "" {
+		return "", "", badUse("--%s wants kind:value, such as 'log:path/of.log' or 'reason:one sentence'", flagName)
+	}
+	return strings.TrimSpace(kind), strings.TrimSpace(value), nil
+}
+
+func strict(raw []byte, into any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(into); err != nil {
+		return badUse("the items do not read: %v", err)
+	}
+	return nil
+}
+
+func line(v august.View) string {
+	word := func(key string) string { s, _ := v.Issue[key].(string); return s }
+	out := []string{v.Ref, v.Standing, v.Urgency, word("type"), strconv.Quote(word("title")), "owner " + word("owner")}
+	if by := name(v.Issue["claim"]); by != "" && !v.RanOut {
+		out = append(out, "held by "+by)
+	}
+	if v.RanOut {
+		out = append(out, "claim ran out")
+	}
+	if len(v.BlockedBy) > 0 {
+		out = append(out, "blocked by "+strings.Join(v.BlockedBy, " "))
+	}
+	if len(v.WaitsFor) > 0 {
+		out = append(out, "waits for "+strings.Join(v.WaitsFor, " "))
+	}
+	if who := word("answerer"); who != "" && v.Standing != "closed" {
+		out = append(out, "waits for the answer of "+who)
+	}
+	return strings.Join(out, "  ")
+}
+
+func name(within any) string {
+	body, _ := within.(map[string]any)
+	by, _ := body["by"].(map[string]any)
+	for _, key := range []string{"role", "person", "figaro"} {
+		if s, _ := by[key].(string); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func verbNamed(name string) *verb {
+	i := slices.IndexFunc(verbs, func(v *verb) bool { return v.name == name })
+	if i < 0 {
+		return nil
+	}
+	return verbs[i]
+}

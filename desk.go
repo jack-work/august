@@ -1,0 +1,398 @@
+package august
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+)
+
+var (
+	ErrNoForm  = errors.New("no such form")
+	ErrNoIssue = errors.New("no such issue")
+	ErrMoved   = errors.New("the form was changed by another")
+	ErrInput   = errors.New("not understood")
+)
+
+type Board struct {
+	Keys    map[string]any
+	Version uint64
+}
+
+type Caller struct {
+	Figaro string
+	Person string
+	Roles  []string
+}
+
+type Forms interface {
+	Read(ctx context.Context, form string) (Board, error)
+	Write(ctx context.Context, form string, from Board, to map[string]any) error
+	Mint(ctx context.Context, keys map[string]any) (string, error)
+	Issues(ctx context.Context) ([]string, error)
+	Caller(ctx context.Context) (Caller, error)
+	History(ctx context.Context, form string) ([]Writing, error)
+}
+
+type Refused struct {
+	Breaks []Break
+}
+
+func (r *Refused) Error() string {
+	lines := []string{"the spec does not allow this"}
+	for _, b := range r.Breaks {
+		lines = append(lines, fmt.Sprintf("  %s at %s: %s", b.Rule, b.At, b.Say))
+	}
+	return strings.Join(lines, "\n")
+}
+
+type Desk struct {
+	Spec  *Spec
+	Forms Forms
+	Now   func() time.Time
+	NewID func() string
+	As    string
+}
+
+const (
+	tries     = 5
+	mostForms = 2000
+	namedAs   = "august "
+)
+
+func RandomID() string {
+	b := make([]byte, 6)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+type draft struct {
+	*Desk
+	world  World
+	actor  Actor
+	now    time.Time
+	ids    *[]string
+	usedID int
+	minted []string
+}
+
+func (d *draft) id() string {
+	if d.usedID == len(*d.ids) {
+		*d.ids = append(*d.ids, d.NewID())
+	}
+	d.usedID++
+	return (*d.ids)[d.usedID-1]
+}
+
+func (d *draft) mint(keys object) string {
+	form := fmt.Sprintf("@%s%08x", strings.Repeat("f", 24), len(d.minted))
+	d.minted = append(d.minted, form)
+	d.world[form] = keys
+	return form
+}
+
+func (d *draft) moment() string { return d.now.UTC().Format(time.RFC3339) }
+
+func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (string, error)) (string, error) {
+	caller, err := d.Forms.Caller(ctx)
+	if err != nil {
+		return "", err
+	}
+	var ids []string
+	born := map[string]string{}
+	bodies := map[string]object{}
+	now := d.Now().UTC().Truncate(time.Second)
+	for range tries {
+		boards, err := d.load(ctx, refs, false)
+		if err != nil {
+			return "", err
+		}
+		before := worldOf(boards)
+		ref, after, minted, err := d.allowed(before, caller, now, &ids, edit)
+		if err != nil {
+			return "", err
+		}
+		if err := secretIn(before, after); err != nil {
+			return "", err
+		}
+		for _, temp := range minted {
+			keys := renamed(after[temp], born).(object)
+			if !reflect.DeepEqual(bodies[temp], keys) {
+				form, err := d.Forms.Mint(ctx, keys)
+				if err != nil {
+					return "", leftBehind(err, born)
+				}
+				born[temp], bodies[temp] = form, keys
+				if err := d.landed(ctx, form, 0, keys); err != nil {
+					return "", leftBehind(err, born)
+				}
+			}
+		}
+		moved := false
+		for _, form := range sorted(before) {
+			keys := renamed(after[form], born).(object)
+			if reflect.DeepEqual(before[form], keys) {
+				continue
+			}
+			err := d.Forms.Write(ctx, form, boards[form], keys)
+			if errors.Is(err, ErrMoved) {
+				moved = true
+				break
+			}
+			if err != nil {
+				return "", leftBehind(err, born)
+			}
+			if err := d.landed(ctx, form, boards[form].Version, keys); err != nil {
+				return "", leftBehind(err, born)
+			}
+		}
+		if !moved {
+			return renamed(ref, born).(string), nil
+		}
+	}
+	return "", leftBehind(fmt.Errorf("%w, %d times in a row: try again", ErrMoved, tries), born)
+}
+
+func (d *Desk) landed(ctx context.Context, form string, from uint64, want object) error {
+	got, err := d.Forms.Read(ctx, form)
+	if err != nil {
+		return fmt.Errorf("%s was written and does not read: %w", form, err)
+	}
+	if (from == 0 || got.Version == from+1) && !reflect.DeepEqual(got.Keys, want) {
+		return fmt.Errorf("%s does not hold what was written: run august validate %s", form, form)
+	}
+	return nil
+}
+
+func leftBehind(err error, born map[string]string) error {
+	if len(born) == 0 {
+		return err
+	}
+	var forms []string
+	for _, temp := range sorted(born) {
+		forms = append(forms, born[temp])
+	}
+	return fmt.Errorf("%w\nnew forms that nothing may point to: %s (august repair links an issue to its parent)", err, strings.Join(forms, " "))
+}
+
+func (d *Desk) allowed(before World, caller Caller, now time.Time, ids *[]string, edit func(*draft) (string, error)) (string, World, []string, error) {
+	var refusal *Refused
+	seats := d.seats(before, caller)
+	if len(seats) == 0 {
+		return "", nil, nil, fmt.Errorf("%w: you do not hold the role %q; you hold: %s", ErrInput, d.As, strings.Join(caller.Roles, ", "))
+	}
+	old := d.Spec.Check(before).Breaks
+	for _, role := range seats {
+		actor := Actor{Role: role, Figaro: caller.Figaro, Person: caller.Person}
+		dr := &draft{Desk: d, world: copied(before), actor: actor, now: now, ids: ids}
+		ref, err := edit(dr)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		after := copied(dr.world)
+		var fresh []Break
+		for _, b := range d.Spec.CheckChange(before, after, actor, dr.now).Breaks {
+			if !slices.Contains(old, b) {
+				fresh = append(fresh, b)
+			}
+		}
+		if len(fresh) == 0 {
+			changed := 0
+			for form := range before {
+				if !reflect.DeepEqual(before[form], after[form]) {
+					changed++
+				}
+			}
+			if changed > 1 {
+				return "", nil, nil, fmt.Errorf("one action may change one form, not %d", changed)
+			}
+			return ref, after, dr.minted, nil
+		}
+		if refusal == nil {
+			refusal = &Refused{fresh}
+		}
+	}
+	return "", nil, nil, refusal
+}
+
+func (d *Desk) seats(w World, caller Caller) []string {
+	if d.As != "" {
+		if slices.Contains(caller.Roles, d.As) {
+			return []string{d.As}
+		}
+		return nil
+	}
+	owners := map[string]bool{}
+	for _, keys := range w {
+		body := asObject(keys[d.Spec.FormKey])
+		owners[text(body["owner"])] = true
+	}
+	roles := slices.Sorted(slices.Values(caller.Roles))
+	slices.SortStableFunc(roles, func(a, b string) int { return cmp.Compare(btoi(owners[b]), btoi(owners[a])) })
+	return append(roles, "")
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func (d *Desk) load(ctx context.Context, refs []string, texts bool) (map[string]Board, error) {
+	boards := map[string]Board{}
+	var queue []string
+	for _, ref := range refs {
+		form, _, err := ParseRef(ref)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := d.fetch(ctx, form, boards); err != nil {
+			return nil, err
+		}
+		queue = append(queue, form)
+	}
+	for len(queue) > 0 {
+		form := queue[0]
+		queue = queue[1:]
+		for _, next := range d.linked(boards[form].Keys, texts) {
+			if _, ok := boards[next]; ok {
+				continue
+			}
+			if len(boards) >= mostForms {
+				return nil, fmt.Errorf("more than %d forms hang together with %s", mostForms, refs[0])
+			}
+			if _, err := d.fetch(ctx, next, boards); errors.Is(err, ErrNoForm) {
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+			queue = append(queue, next)
+		}
+	}
+	return boards, nil
+}
+
+func (d *Desk) fetch(ctx context.Context, form string, boards map[string]Board) (Board, error) {
+	b, err := d.Forms.Read(ctx, form)
+	if err != nil {
+		return b, fmt.Errorf("%s: %w", form, err)
+	}
+	boards[form] = b
+	return b, nil
+}
+
+func (d *Desk) linked(keys object, texts bool) []string {
+	var out []string
+	add := func(value any) {
+		if form, _, _ := strings.Cut(text(value), "#"); formShape.MatchString(form) {
+			out = append(out, form)
+		}
+	}
+	var walk func(object)
+	walk = func(body object) {
+		add(body["parent"])
+		add(body["form"])
+		add(asObject(body["close"])["superseded_by"])
+		after, _ := body["after"].([]any)
+		for _, ref := range after {
+			add(ref)
+		}
+		for _, key := range sorted(asObject(body["children"])) {
+			walk(asObject(asObject(body["children"])[key]))
+		}
+		if !texts {
+			return
+		}
+		add(asObject(body["text"])["blob"])
+		add(asObject(asObject(asObject(body["close"])["proof"])["value"])["blob"])
+		for _, key := range sorted(asObject(body["comments"])) {
+			add(asObject(asObject(asObject(body["comments"])[key])["text"])["blob"])
+		}
+	}
+	walk(asObject(keys[d.Spec.FormKey]))
+	return out
+}
+
+func ParseRef(ref string) (form, id string, err error) {
+	form, id, named := strings.Cut(ref, "#")
+	if !formShape.MatchString(form) || named && !idShape.MatchString(id) {
+		return "", "", fmt.Errorf("%w: %q is no issue: want @form#id, or @form for the issue the form holds", ErrInput, ref)
+	}
+	return form, id, nil
+}
+
+func (s *Spec) locate(w World, ref string) (body object, at string, err error) {
+	form, id, err := ParseRef(ref)
+	if err != nil {
+		return nil, "", err
+	}
+	for range len(w) + 1 {
+		root := asObject(w[form][s.FormKey])
+		if root != nil && (id == "" || root["id"] == id) {
+			return root, form + "#" + text(root["id"]), nil
+		}
+		child := asObject(asObject(root["children"])[id])
+		if child == nil {
+			break
+		}
+		next, pointer := child["form"].(string)
+		if !pointer {
+			return child, form + "#" + id, nil
+		}
+		form = next
+	}
+	return nil, "", fmt.Errorf("%s: %w", ref, ErrNoIssue)
+}
+
+func worldOf(boards map[string]Board) World {
+	w := World{}
+	for form, b := range boards {
+		w[form] = b.Keys
+	}
+	return w
+}
+
+func copied(w World) World {
+	raw, err := json.Marshal(w)
+	if err != nil {
+		panic(err)
+	}
+	var out World
+	if err := json.Unmarshal(raw, &out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
+func renamed(value any, born map[string]string) any {
+	switch v := value.(type) {
+	case string:
+		form, rest, _ := strings.Cut(v, "#")
+		if to, ok := born[form]; ok {
+			return to + v[len(form):len(v)-len(rest)] + rest
+		}
+	case object:
+		out := object{}
+		for key, inner := range v {
+			out[key] = renamed(inner, born)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, inner := range v {
+			out[i] = renamed(inner, born)
+		}
+		return out
+	}
+	return value
+}

@@ -72,6 +72,7 @@
       {"name": "after", "kind": "list", "of": "ref", "change": {"in": ["new", "claimed"], "by": ["asker", "owner", "holder", "parent_holder"]}, "say": "issues that must be closed before it is claimed; none: side by side"},
       {"name": "not_before", "kind": "time", "change": {"in": ["new", "claimed"], "by": ["asker", "owner"]}, "say": "it is not claimed before this time"},
       {"name": "children", "kind": "map", "of": "child", "only": {"place": ["root", "child"]}, "say": "by id: an item written out here, or a pointer to its own form"},
+      {"name": "praxis", "kind": "map", "of": "praxis", "only": {"place": ["root", "child"]}, "say": "by id: on what evidence it was broken up, and into what"},
       {"name": "comments", "kind": "map", "of": "comment", "say": "by id: who said what, and when"}
     ],
     "pointer": [
@@ -97,6 +98,12 @@
       {"name": "value", "kind": "text", "required": true, "say": "the commit, path, address, sentence or words"},
       {"name": "where", "kind": "line", "required": true, "only": {"proof": ["answer"]}, "say": "where and when he said it"},
       {"name": "option", "kind": "line", "only": {"proof": ["answer"]}, "say": "the option he chose"}
+    ],
+    "praxis": [
+      {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "who broke it up"},
+      {"name": "at", "kind": "time", "required": true, "say": "when"},
+      {"name": "evidence", "kind": "object", "of": "proof", "required": true, "say": "what was found"},
+      {"name": "made", "kind": "list", "of": "id", "required": true, "say": "the children it made"}
     ],
     "comment": [
       {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "its author"},
@@ -127,7 +134,8 @@
     {"name": "take out", "from": ["new", "claimed"], "to": "closed", "by": ["asker", "owner", "parent_holder"], "results": ["wont-do", "obsolete", "superseded"], "writes": ["state", "claim", "close"], "say": "end it undone, with the reason"},
     {"name": "reopen", "from": ["closed"], "to": "new", "by": ["asker", "owner"], "writes": ["state", "close", "verdict"], "say": "only with a comment that says why"},
     {"name": "comment", "from": ["new", "claimed", "closed"], "by": ["anyone"], "writes": ["comments"], "say": "add one; none is changed or removed"},
-    {"name": "child", "from": ["new", "claimed"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "add an item or a review"},
+    {"name": "child", "from": ["new", "claimed"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "add one plain item or one review"},
+    {"name": "praxis", "from": ["new", "claimed"], "by": ["asker", "owner", "holder"], "writes": ["children", "praxis"], "say": "break it up into children on the evidence it names; again when new evidence comes"},
     {"name": "move out", "from": ["new", "claimed", "closed"], "by": ["asker", "owner", "holder"], "writes": ["children"], "say": "an inline item gets a form of its own and keeps its id"}
   ],
   "checks": [
@@ -150,8 +158,9 @@
     {"name": "fixed_field", "when": "change", "say": "a field that never changes, or not in this state, was changed"},
     {"name": "wrong_party", "when": "change", "say": "the one who acted may not do this"},
     {"name": "no_such_step", "when": "change", "say": "no action leads from the old state to the new one"},
-    {"name": "wrong_name", "when": "change", "say": "asked, claim, close or a comment names another than the one who acted"},
-    {"name": "erased", "when": "change", "say": "an issue, item or comment was removed, or a comment was changed"},
+    {"name": "wrong_name", "when": "change", "say": "asked, claim, close, a praxis or a comment names another than the one who acted"},
+    {"name": "no_evidence", "when": "change", "say": "broken up without a praxis, or a praxis that does not name the children it made"},
+    {"name": "erased", "when": "change", "say": "an issue, item or comment was removed, or a comment or a praxis was changed"},
     {"name": "claim_term", "when": "change", "say": "a claim that ends in the past or runs longer than claim_hours"},
     {"name": "must_wait", "when": "change", "say": "claimed before not_before or while something in after is open"},
     {"name": "reopened_without_why", "when": "change", "say": "reopened without a comment by the same one"}

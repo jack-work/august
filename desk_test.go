@@ -1,0 +1,271 @@
+package august_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jack-work/figaro/api/form"
+
+	"github.com/jack-work/august"
+	"github.com/jack-work/august/internal/fake"
+	"github.com/jack-work/august/internal/figaro"
+)
+
+var ctx = context.Background()
+
+func open(t *testing.T) (*august.Desk, *fake.Forms, string) {
+	t.Helper()
+	s, err := august.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := func() time.Time { return time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC) }
+	forms := fake.New(now)
+	forms.By = august.Caller{Figaro: strings.Repeat("a", 32), Roles: []string{"Mill Lead"}}
+	n := 0
+	d := &august.Desk{Spec: s, Forms: forms, Now: now, NewID: func() string { n++; return fmt.Sprintf("%012x", n) }}
+	return d, forms, must(t)(d.New(ctx, august.Order{Title: "The wheel stops", Text: "Done when it turns."}))
+}
+
+func must(t *testing.T) func(string, error) string {
+	return func(ref string, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ref
+	}
+}
+
+func issue(t *testing.T, d *august.Desk, ref string) map[string]any {
+	t.Helper()
+	v, err := d.Show(ctx, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v.Issue
+}
+
+// A figaro form merges an object that is set over another. The control writes
+// that way and the claim comes back; it must be seen, not reported as done.
+func TestWhatAnActionTakesAwayStaysAway(t *testing.T) {
+	merging := func(_, after map[string]any) (form.Patch, error) { return figaro.Patch(nil, after) }
+	done := august.Closing{Result: "done", Proof: "log", Value: "mill/wheel.log"}
+	for _, c := range []struct {
+		name, field string
+		before      func(*august.Desk, string) (string, error)
+		act         func(*august.Desk, string) (string, error)
+	}{
+		{"give up", "claim",
+			func(d *august.Desk, ref string) (string, error) { return d.Claim(ctx, ref, 0) },
+			func(d *august.Desk, ref string) (string, error) { return d.GiveUp(ctx, ref, "") }},
+		{"close", "claim",
+			func(d *august.Desk, ref string) (string, error) { return d.Claim(ctx, ref, 0) },
+			func(d *august.Desk, ref string) (string, error) { return d.Close(ctx, ref, done) }},
+		{"reopen", "close",
+			func(d *august.Desk, ref string) (string, error) {
+				if _, err := d.Claim(ctx, ref, 0); err != nil {
+					return "", err
+				}
+				return d.Close(ctx, ref, done)
+			},
+			func(d *august.Desk, ref string) (string, error) { return d.Reopen(ctx, ref, "It stopped again.") }},
+		{"edit", "not_before",
+			func(d *august.Desk, ref string) (string, error) {
+				return d.Edit(ctx, ref, august.Edit{Fields: map[string]any{"not_before": "2026-01-06T08:00:00Z"}})
+			},
+			func(d *august.Desk, ref string) (string, error) {
+				return d.Edit(ctx, ref, august.Edit{Remove: []string{"not_before"}})
+			}},
+	} {
+		for _, merges := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, merging %v", c.name, merges), func(t *testing.T) {
+				d, forms, ref := open(t)
+				must(t)(c.before(d, ref))
+				if issue(t, d, ref)[c.field] == nil {
+					t.Fatalf("no %s to take away", c.field)
+				}
+				if merges {
+					forms.Patch = merging
+				}
+				_, err := c.act(d, ref)
+				left := issue(t, d, ref)[c.field]
+				if !merges && (err != nil || left != nil) {
+					t.Errorf("left %v, err %v; want it gone", left, err)
+				}
+				if merges && (err == nil || left == nil) {
+					t.Errorf("left %v, err %v; want the control to fail and to be reported", left, err)
+				}
+			})
+		}
+	}
+}
+
+func TestTwoWhoWriteAtOnceLoseNothing(t *testing.T) {
+	d, forms, ref := open(t)
+	form, _, _ := strings.Cut(ref, "#")
+	times := 0
+	forms.Meanwhile = func(f *fake.Forms) error {
+		if times++; times > 1 {
+			return nil
+		}
+		keep := f.Meanwhile
+		f.Meanwhile = nil
+		defer func() { f.Meanwhile = keep }()
+		_, err := d.Comment(ctx, form, "The other was faster.")
+		return err
+	}
+	must(t)(d.Claim(ctx, ref, 0))
+	got := issue(t, d, ref)
+	if got["state"] != "claimed" || len(got["comments"].(map[string]any)) != 1 {
+		t.Errorf("got %v, want the claim and the other's comment", got)
+	}
+}
+
+func TestOneWhoIsAlwaysLateIsTold(t *testing.T) {
+	d, forms, ref := open(t)
+	form, _, _ := strings.Cut(ref, "#")
+	n := 0
+	forms.Meanwhile = func(f *fake.Forms) error {
+		b, err := f.Read(ctx, form)
+		if err != nil {
+			return err
+		}
+		n++
+		keys := map[string]any{"name": b.Keys["name"], "august": b.Keys["august"], "noise": n}
+		return f.Put(form, keys)
+	}
+	_, err := d.Claim(ctx, ref, 0)
+	if !errors.Is(err, august.ErrMoved) || n < 2 {
+		t.Errorf("after %d tries: %v, want ErrMoved after several", n, err)
+	}
+	if got := issue(t, d, ref); got["state"] != "new" {
+		t.Errorf("state %v, want new", got["state"])
+	}
+}
+
+func TestARetryUsesTheFormItHasMade(t *testing.T) {
+	d, forms, ref := open(t)
+	form, _, _ := strings.Cut(ref, "#")
+	once := true
+	forms.Meanwhile = func(f *fake.Forms) error {
+		if !once {
+			return nil
+		}
+		once = false
+		b, err := f.Read(ctx, form)
+		if err != nil {
+			return err
+		}
+		return f.Put(form, map[string]any{"name": b.Keys["name"], "august": b.Keys["august"], "noise": 1})
+	}
+	must(t)(d.New(ctx, august.Order{Parent: ref, Title: "Mend the sieve", Text: "Done when tight.", Own: true}))
+	if all, _ := forms.Issues(ctx); len(all) != 2 {
+		t.Errorf("%d issues on forms, want the parent and one child", len(all))
+	}
+}
+
+func TestAStopBetweenTwoWritesIsFoundAndHealed(t *testing.T) {
+	for _, moves := range []bool{false, true} {
+		t.Run(fmt.Sprintf("moving out %v", moves), func(t *testing.T) {
+			d, forms, parent := open(t)
+			stop := errors.New("the power went")
+			act := func() (string, error) {
+				return d.New(ctx, august.Order{Parent: parent, Title: "Mend the sieve", Text: "Done when tight.", Own: true})
+			}
+			if moves {
+				item := must(t)(d.New(ctx, august.Order{Parent: parent, Title: "Mend the sieve", Text: "Done when tight."}))
+				act = func() (string, error) { return d.MoveOut(ctx, item) }
+			}
+			forms.Meanwhile = func(*fake.Forms) error { return stop }
+			_, err := act()
+			all, _ := forms.Issues(ctx)
+			if !errors.Is(err, stop) || len(all) != 2 || !strings.Contains(err.Error(), all[1]) {
+				t.Fatalf("forms %v, err %v; want the new form named", all, err)
+			}
+			forms.Meanwhile = nil
+			if got := rules(t, d); !slices.Contains(got, "lost_link") {
+				t.Errorf("breaks %v, want lost_link", got)
+			}
+			must(t)(d.Repair(ctx, all[1]))
+			if got := rules(t, d); len(got) > 0 {
+				t.Errorf("breaks %v after the repair", got)
+			}
+			must(t)(d.Repair(ctx, all[1]))
+		})
+	}
+}
+
+func TestAWritePastTheCommandIsNamed(t *testing.T) {
+	d, forms, ref := open(t)
+	must(t)(d.Claim(ctx, ref, 0))
+	if got := rules(t, d); len(got) > 0 {
+		t.Fatalf("breaks %v before it", got)
+	}
+	form, _, _ := strings.Cut(ref, "#")
+	b, err := forms.Read(ctx, form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Keys["august"].(map[string]any)["title"] = "Another title"
+	forms.By = august.Caller{Figaro: strings.Repeat("e", 32)}
+	if err := forms.Put(form, b.Keys); err != nil {
+		t.Fatal(err)
+	}
+	if got := rules(t, d); !slices.Equal(got, []string{"fixed_field"}) {
+		t.Errorf("breaks %v, want fixed_field", got)
+	}
+}
+
+func TestABrokenIssueCanStillBeWritten(t *testing.T) {
+	d, forms, ref := open(t)
+	form, _, _ := strings.Cut(ref, "#")
+	b, err := forms.Read(ctx, form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Keys["august"].(map[string]any)["next_action"] = "grease"
+	if err := forms.Put(form, b.Keys); err != nil {
+		t.Fatal(err)
+	}
+	must(t)(d.Comment(ctx, ref, "Who wrote next_action?"))
+}
+
+func TestABlockingChildIsAsUrgentAsItsParent(t *testing.T) {
+	d, _, ref := open(t)
+	must(t)(d.Edit(ctx, ref, august.Edit{Fields: map[string]any{"priority": "now"}}))
+	blocking := must(t)(d.New(ctx, august.Order{Parent: ref, Title: "Clean", Text: "Bare.", Priority: "later"}))
+	beside := must(t)(d.New(ctx, august.Order{Parent: ref, Title: "Paint", Text: "Red.", Priority: "later", Beside: true}))
+	l, err := d.List(ctx, august.Filter{Standing: "open"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, v := range l.Issues {
+		got[v.Ref] = v.Urgency
+	}
+	if got[blocking] != "now" || got[beside] != "later" || l.Issues[2].Ref != beside {
+		t.Errorf("urgency %v, last %s", got, l.Issues[2].Ref)
+	}
+}
+
+func rules(t *testing.T, d *august.Desk) []string {
+	t.Helper()
+	r, err := d.Validate(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, b := range r.Breaks {
+		out = append(out, b.Rule)
+	}
+	for _, u := range r.Unread {
+		out = append(out, "unread "+u)
+	}
+	return out
+}

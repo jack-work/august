@@ -1,0 +1,205 @@
+package figaro
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jack-work/figaro/api/form"
+	"github.com/jack-work/figaro/api/rpc"
+	"github.com/jack-work/figaro/api/transport"
+	"github.com/jack-work/figaro/sdk"
+
+	"github.com/jack-work/august"
+)
+
+type Forms struct {
+	Socket string
+	Person string
+
+	angelus *sdk.Angelus
+}
+
+func Socket() string {
+	runtime := cmp.Or(os.Getenv("XDG_RUNTIME_DIR"), filepath.Join("/run/user", strconv.Itoa(os.Getuid())))
+	return cmp.Or(os.Getenv("AUGUST_FIGARO"), filepath.Join(runtime, "figaro", "angelus.sock"))
+}
+
+func (f *Forms) dial() (*sdk.Angelus, error) {
+	if f.angelus == nil {
+		a, err := sdk.DialAngelus(transport.UnixEndpoint(f.Socket))
+		if err != nil {
+			return nil, fmt.Errorf("no figaro answers at %s: %w", f.Socket, err)
+		}
+		f.angelus = a
+	}
+	return f.angelus, nil
+}
+
+func (f *Forms) Read(ctx context.Context, ref string) (august.Board, error) {
+	a, err := f.dial()
+	if err != nil {
+		return august.Board{}, err
+	}
+	r, err := a.FormQuiet(ctx, ref)
+	if err != nil {
+		if strings.Contains(err.Error(), "not found") {
+			return august.Board{}, fmt.Errorf("%w: %v", august.ErrNoForm, err)
+		}
+		return august.Board{}, err
+	}
+	keys, err := keysOf(r.Snapshot)
+	return august.Board{Keys: keys, Version: r.Version}, err
+}
+
+func (f *Forms) Write(ctx context.Context, ref string, from august.Board, to map[string]any) error {
+	if from.Version == 0 {
+		return fmt.Errorf("%s was read without a version and is not written", ref)
+	}
+	patch, err := Patch(from.Keys, to)
+	if err != nil {
+		return err
+	}
+	a, err := sdk.DialAria(sdk.Addr{Endpoint: transport.UnixEndpoint(f.Socket), ID: ref}, nil)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	if _, err := a.Set(ctx, patch, from.Version); err != nil {
+		if strings.Contains(err.Error(), "form moved") {
+			return fmt.Errorf("%w: %v", august.ErrMoved, err)
+		}
+		return err
+	}
+	return nil
+}
+
+func (f *Forms) Mint(ctx context.Context, keys map[string]any) (string, error) {
+	a, err := f.dial()
+	if err != nil {
+		return "", err
+	}
+	patch, err := Patch(nil, keys)
+	if err != nil {
+		return "", err
+	}
+	r, err := a.FormCreate(ctx, "", nil, &patch)
+	if err != nil {
+		return "", err
+	}
+	return r.FormID, nil
+}
+
+func (f *Forms) Issues(ctx context.Context) ([]string, error) {
+	a, err := f.dial()
+	if err != nil {
+		return nil, err
+	}
+	r, err := a.ListGlobal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, row := range r.Figaros {
+		if strings.HasPrefix(row.ID, "@") && august.IsIssueName(row.Name) {
+			out = append(out, row.ID)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (f *Forms) Caller(ctx context.Context) (august.Caller, error) {
+	id := rpc.CallerFromEnv()
+	if id == "" {
+		return august.Caller{Person: f.Person}, nil
+	}
+	a, err := f.dial()
+	if err != nil {
+		return august.Caller{}, err
+	}
+	r, err := a.ListIDs(ctx)
+	if err != nil {
+		return august.Caller{}, err
+	}
+	for _, row := range r.Figaros {
+		if row.ID == id {
+			return august.Caller{Figaro: id, Roles: row.Roles}, nil
+		}
+	}
+	return august.Caller{}, fmt.Errorf("figaro does not list %s, so nobody can say which roles it holds", id)
+}
+
+func (f *Forms) History(ctx context.Context, ref string) ([]august.Writing, error) {
+	a, err := f.dial()
+	if err != nil {
+		return nil, err
+	}
+	var out []august.Writing
+	var state form.Snapshot
+	for after := uint64(0); ; {
+		page, err := a.FormLog(ctx, rpc.FormLogRequest{FigaroID: ref, After: after})
+		if err != nil {
+			return nil, err
+		}
+		if page.Floor > 1 {
+			return nil, fmt.Errorf("figaro keeps it from version %d only", page.Floor)
+		}
+		for _, rec := range page.Records {
+			state = state.Apply(rec.Patch)
+			keys, err := keysOf(state)
+			if err != nil {
+				return nil, err
+			}
+			at, _ := time.Parse(time.RFC3339Nano, rec.At)
+			by := august.Caller{Figaro: rec.By.Aria}
+			for _, role := range rec.By.Roles {
+				by.Roles = append(by.Roles, role.Name)
+			}
+			out = append(out, august.Writing{Version: rec.Version, At: at, By: by, Keys: keys})
+			after = rec.Version
+		}
+		if !page.More || len(page.Records) == 0 {
+			return out, nil
+		}
+	}
+}
+
+func Patch(before, after map[string]any) (form.Patch, error) {
+	old, err := snapshot(before)
+	if err != nil {
+		return form.Patch{}, err
+	}
+	next, err := snapshot(after)
+	return next.Diff(old), err
+}
+
+func snapshot(keys map[string]any) (form.Snapshot, error) {
+	var s form.Snapshot
+	if keys == nil {
+		return s, nil
+	}
+	raw, err := json.Marshal(keys)
+	if err != nil {
+		return s, err
+	}
+	err = json.Unmarshal(raw, &s)
+	return s, err
+}
+
+func keysOf(s form.Snapshot) (map[string]any, error) {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return nil, err
+	}
+	var keys map[string]any
+	err = json.Unmarshal(raw, &keys)
+	return keys, err
+}

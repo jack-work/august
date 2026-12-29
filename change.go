@@ -89,7 +89,8 @@ func (st *step) run() {
 			st.add("wrong_party", st.ref, "%s is changed by %s", f.Name, strings.Join(f.Change.By, ", "))
 		}
 	}
-	st.comments()
+	st.kept("comments", "comment")
+	st.kept("praxis", "praxis")
 	st.children()
 }
 
@@ -107,10 +108,9 @@ func (st *step) birth() {
 		st.add("no_such_step", st.ref, "an issue is born new")
 	}
 	st.named("asked", asObject(st.after["asked"])["by"])
-	for _, key := range sorted(asObject(st.after["comments"])) {
-		st.named("comment "+key, asObject(asObject(st.after["comments"])[key])["by"])
-	}
 	st.before = object{}
+	st.kept("comments", "comment")
+	st.kept("praxis", "praxis")
 	st.children()
 }
 
@@ -193,9 +193,9 @@ func (st *step) mayStart() {
 	}
 }
 
-func (st *step) settled(ref string) *node {
-	n := st.find(ref)
-	for range len(st.nodes) {
+func (c *checker) settled(ref string) *node {
+	n := c.find(ref)
+	for range len(c.nodes) {
 		if n == nil {
 			return nil
 		}
@@ -203,7 +203,7 @@ func (st *step) settled(ref string) *node {
 		if next == "" {
 			return n
 		}
-		n = st.find(next)
+		n = c.find(next)
 	}
 	return n
 }
@@ -218,23 +218,55 @@ func (st *step) saysWhy() bool {
 	return false
 }
 
-func (st *step) comments() {
-	old, now := asObject(st.before["comments"]), asObject(st.after["comments"])
+func (st *step) kept(field, what string) {
+	old, now := asObject(st.before[field]), asObject(st.after[field])
 	for _, key := range sorted(old) {
 		if !reflect.DeepEqual(old[key], now[key]) {
-			st.add("erased", st.ref, "comment %s was changed or removed", key)
+			st.add("erased", st.ref, "%s %s was changed or removed", what, key)
 		}
 	}
 	for _, key := range sorted(now) {
 		if old[key] == nil {
-			st.named("comment "+key, asObject(now[key])["by"])
+			st.named(what+" "+key, asObject(now[key])["by"])
 		}
+	}
+}
+
+func (st *step) addition(old, now object) {
+	var added, made []string
+	for _, key := range sorted(now) {
+		if old[key] == nil {
+			added = append(added, key)
+		}
+	}
+	name := "child"
+	before, after := asObject(st.before["praxis"]), asObject(st.after["praxis"])
+	for _, key := range sorted(after) {
+		if before[key] != nil {
+			continue
+		}
+		name = "praxis"
+		ids, _ := asObject(after[key])["made"].([]any)
+		for _, id := range ids {
+			made = append(made, text(id))
+		}
+	}
+	if len(added)+len(made) == 0 || len(st.before) == 0 {
+		return
+	}
+	st.permit(name)
+	slices.Sort(made)
+	if name == "praxis" && !slices.Equal(added, made) {
+		st.add("no_evidence", st.ref, "the praxis names %v, the write adds %v", made, added)
+	} else if name == "child" && len(added) > 1 {
+		st.add("no_evidence", st.ref, "%d children at once: that is a praxis and names its evidence", len(added))
 	}
 }
 
 func (st *step) children() {
 	old, now := asObject(st.before["children"]), asObject(st.after["children"])
 	form, _, _ := strings.Cut(st.ref, "#")
+	st.addition(old, now)
 	for _, key := range sorted(old) {
 		if now[key] == nil {
 			st.add("erased", st.ref, "item %s was removed: take it out instead", key)
@@ -245,9 +277,6 @@ func (st *step) children() {
 		inner := &step{checker: st.checker, old: st.old, actor: st.actor, now: st.now, before: was, after: is, ref: form + "#" + key, parentHolder: holder(st.after, st.now)}
 		switch {
 		case was == nil:
-			if len(st.before) > 0 {
-				st.permit("child")
-			}
 			if is["form"] == nil {
 				inner.run()
 			}

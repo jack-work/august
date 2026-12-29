@@ -165,6 +165,24 @@
           "at": "2026-01-05T11:10:00Z",
           "text": "Clean the rim again, then a second reading."
         }
+      },
+      "praxis": {
+        "0000000000b7": {
+          "by": {
+            "role": "Mill Lead",
+            "figaro": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "at": "2026-01-05T09:00:00Z",
+          "evidence": {
+            "kind": "log",
+            "value": "mill/first-look.log"
+          },
+          "made": [
+            "0000000000b2",
+            "0000000000b3",
+            "0000000000b4"
+          ]
+        }
       }
     }
   },

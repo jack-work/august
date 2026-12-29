@@ -1,0 +1,110 @@
+package fake
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jack-work/figaro/api/form"
+
+	"github.com/jack-work/august"
+	"github.com/jack-work/august/internal/figaro"
+)
+
+type Forms struct {
+	By        august.Caller
+	Now       func() time.Time
+	Patch     func(before, after map[string]any) (form.Patch, error)
+	Meanwhile func(*Forms) error
+
+	held  map[string][]august.Writing
+	state map[string]form.Snapshot
+	order []string
+}
+
+func New(now func() time.Time) *Forms {
+	return &Forms{Now: now, Patch: figaro.Patch, held: map[string][]august.Writing{}, state: map[string]form.Snapshot{}}
+}
+
+func (f *Forms) Caller(context.Context) (august.Caller, error) { return f.By, nil }
+
+func (f *Forms) Issues(context.Context) ([]string, error) {
+	var out []string
+	for _, id := range f.order {
+		if name, _ := f.last(id).Keys["name"].(string); august.IsIssueName(name) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (f *Forms) Read(_ context.Context, id string) (august.Board, error) {
+	if f.held[id] == nil {
+		return august.Board{}, fmt.Errorf("%s: %w", id, august.ErrNoForm)
+	}
+	keys, err := copied(f.last(id).Keys)
+	return august.Board{Keys: keys, Version: f.last(id).Version}, err
+}
+
+func (f *Forms) History(_ context.Context, id string) ([]august.Writing, error) {
+	return slices.Clone(f.held[id]), nil
+}
+
+func (f *Forms) Mint(_ context.Context, keys map[string]any) (string, error) {
+	id := fmt.Sprintf("@%032x", len(f.order)+1)
+	f.order = append(f.order, id)
+	return id, f.apply(id, nil, keys)
+}
+
+func (f *Forms) Write(_ context.Context, id string, from august.Board, to map[string]any) error {
+	if f.Meanwhile != nil {
+		if err := f.Meanwhile(f); err != nil {
+			return err
+		}
+	}
+	if at := f.last(id).Version; at != from.Version {
+		return fmt.Errorf("%w: at version %d, not %d", august.ErrMoved, at, from.Version)
+	}
+	return f.apply(id, from.Keys, to)
+}
+
+func (f *Forms) Put(id string, keys map[string]any) error {
+	if f.held[id] == nil {
+		f.order = append(f.order, id)
+		return f.apply(id, nil, keys)
+	}
+	return f.apply(id, f.last(id).Keys, keys)
+}
+
+func (f *Forms) last(id string) august.Writing {
+	if len(f.held[id]) == 0 {
+		return august.Writing{}
+	}
+	return f.held[id][len(f.held[id])-1]
+}
+
+func (f *Forms) apply(id string, from, to map[string]any) error {
+	patch, err := f.Patch(from, to)
+	if err != nil {
+		return err
+	}
+	f.state[id] = f.state[id].Apply(patch)
+	keys, err := copied(f.state[id])
+	if err != nil {
+		return err
+	}
+	f.held[id] = append(f.held[id], august.Writing{Version: f.last(id).Version + 1, At: f.Now(), By: f.By, Keys: keys})
+	return nil
+}
+
+func copied(from any) (map[string]any, error) {
+	raw, err := json.Marshal(from)
+	if err != nil {
+		return nil, err
+	}
+	var keys map[string]any
+	err = json.Unmarshal(raw, &keys)
+	return keys, err
+}

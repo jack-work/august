@@ -1,0 +1,420 @@
+package august
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+)
+
+type Order struct {
+	Parent    string   `json:"-"`
+	Key       string   `json:"key"`
+	Type      string   `json:"type"`
+	Title     string   `json:"title"`
+	Text      string   `json:"text"`
+	Owner     string   `json:"owner"`
+	Priority  string   `json:"priority"`
+	For       string   `json:"for"`
+	Subject   string   `json:"subject"`
+	Answerer  string   `json:"answerer"`
+	Options   []string `json:"options"`
+	After     []string `json:"after"`
+	NotBefore string   `json:"not_before"`
+	Beside    bool     `json:"beside"`
+	Own       bool     `json:"own"`
+}
+
+type Closing struct {
+	Result       string
+	Proof        string
+	Value        string
+	Where        string
+	Option       string
+	SupersededBy string
+	Verdict      string
+	Comment      string
+}
+
+type Edit struct {
+	Fields  map[string]any
+	Remove  []string
+	Text    *string
+	Comment string
+}
+
+func (d *Desk) New(ctx context.Context, o Order) (string, error) {
+	refs := slices.Clone(o.After)
+	if o.Parent != "" {
+		refs = append(refs, o.Parent)
+	}
+	return d.change(ctx, refs, func(dr *draft) (string, error) {
+		body := dr.born(o)
+		id := body["id"].(string)
+		if err := dr.straighten(body); err != nil {
+			return "", err
+		}
+		if o.Parent == "" {
+			if body["owner"] == "" {
+				return "", fmt.Errorf("%w: say which role owns it, --owner", ErrInput)
+			}
+			body["spec"] = dr.Spec.Version
+			return dr.mint(object{"name": namedAs + id, dr.Spec.FormKey: body}) + "#" + id, nil
+		}
+		parent, at, err := dr.parent(o.Parent)
+		if err != nil {
+			return "", err
+		}
+		return dr.place(parent, at, body, o), nil
+	})
+}
+
+type Finding struct {
+	Proof   string
+	Value   string
+	Where   string
+	InOrder bool
+}
+
+func (d *Desk) Praxis(ctx context.Context, ref string, f Finding, items []Order) (string, error) {
+	refs, keys := []string{ref}, map[string]int{}
+	for i, o := range items {
+		if o.Key != "" {
+			if _, twice := keys[o.Key]; twice {
+				return "", fmt.Errorf("%w: two items have the key %s", ErrInput, o.Key)
+			}
+			keys[o.Key] = i
+		}
+	}
+	for _, o := range items {
+		for _, to := range o.After {
+			if _, sibling := keys[to]; !sibling {
+				refs = append(refs, to)
+			}
+		}
+	}
+	return d.change(ctx, refs, func(dr *draft) (string, error) {
+		parent, at, err := dr.parent(ref)
+		if err != nil {
+			return "", err
+		}
+		form, _, _ := strings.Cut(at, "#")
+		bodies, made := make([]object, len(items)), make([]any, len(items))
+		for i, o := range items {
+			o.Parent, o.After = at, nil
+			bodies[i] = dr.born(o)
+			made[i] = bodies[i]["id"]
+		}
+		for i, o := range items {
+			var first, outside []string
+			for _, to := range o.After {
+				if sibling, ok := keys[to]; ok {
+					first = append(first, form+"#"+text(made[sibling]))
+				} else {
+					outside = append(outside, to)
+				}
+			}
+			if f.InOrder && i > 0 {
+				first = append(first, form+"#"+text(made[i-1]))
+			}
+			fields := object{"after": listed(outside)}
+			if err := dr.straighten(fields); err != nil {
+				return "", err
+			}
+			if after := append(fields["after"].([]any), listed(first)...); len(after) > 0 {
+				bodies[i]["after"] = after
+			}
+			dr.place(parent, at, bodies[i], o)
+		}
+		evidence := object{"kind": f.Proof, "value": dr.text(f.Value)}
+		if f.Where != "" {
+			evidence["where"] = f.Where
+		}
+		within(parent, "praxis")[dr.id()] = object{"by": dr.actor.object(), "at": dr.moment(), "evidence": evidence, "made": made}
+		return at, nil
+	})
+}
+
+func (d *draft) parent(ref string) (object, string, error) {
+	parent, at, err := d.Spec.locate(d.world, ref)
+	if err != nil {
+		return nil, "", err
+	}
+	form, _, _ := strings.Cut(at, "#")
+	if asObject(d.world[form][d.Spec.FormKey])["id"] != parent["id"] {
+		return nil, "", fmt.Errorf("%w: %s is an inline item and has no children: move it out first (august move-out)", ErrInput, at)
+	}
+	return parent, at, nil
+}
+
+func (d *draft) place(parent object, at string, body object, o Order) string {
+	id := text(body["id"])
+	if body["owner"] == "" {
+		body["owner"] = parent["owner"]
+	}
+	body["blocks"] = !o.Beside
+	children := within(parent, "children")
+	if !o.Own && d.fitsInline(children, body) {
+		children[id] = body
+		form, _, _ := strings.Cut(at, "#")
+		return form + "#" + id
+	}
+	body["spec"], body["parent"] = d.Spec.Version, at
+	own := d.mint(object{"name": namedAs + id, d.Spec.FormKey: body})
+	children[id] = object{"form": own}
+	return own + "#" + id
+}
+
+func (d *draft) born(o Order) object {
+	owner := o.Owner
+	if owner == "" && o.Parent == "" {
+		owner = d.actor.Role
+	}
+	asked := object{"by": d.actor.object(), "at": d.moment()}
+	body := object{
+		"id": d.id(), "type": cmp.Or(o.Type, "work"), "title": o.Title, "text": d.text(o.Text), "owner": owner,
+		"asked": asked, "priority": cmp.Or(o.Priority, "next"), "state": "new",
+	}
+	for key, value := range map[string]string{"subject": o.Subject, "answerer": o.Answerer, "not_before": o.NotBefore} {
+		if value != "" {
+			body[key] = value
+		}
+	}
+	if o.For != "" {
+		asked["for"] = o.For
+	}
+	if len(o.Options) > 0 {
+		body["options"] = listed(o.Options)
+	}
+	if len(o.After) > 0 {
+		body["after"] = listed(o.After)
+	}
+	return body
+}
+
+func (d *draft) text(said string) any {
+	if len(said) <= d.Spec.Limits.Text {
+		return said
+	}
+	sum := sha256.Sum256([]byte(said))
+	form := d.mint(object{"name": namedAs + "text", d.Spec.BlobKey: object{"spec": d.Spec.Version, "text": said}})
+	return object{"blob": form, "sha256": hex.EncodeToString(sum[:]), "bytes": len(said)}
+}
+
+func (d *draft) fitsInline(children, body object) bool {
+	total := encodedSize(body)
+	if total > d.Spec.Limits.Inline {
+		return false
+	}
+	for _, child := range children {
+		if asObject(child)["form"] == nil {
+			total += encodedSize(child)
+		}
+	}
+	return total <= d.Spec.Limits.InlineTotal
+}
+
+func (d *draft) straighten(fields object) error {
+	after, _ := fields["after"].([]any)
+	for i, ref := range after {
+		_, at, err := d.Spec.locate(d.world, text(ref))
+		if err != nil {
+			return err
+		}
+		after[i] = at
+	}
+	return nil
+}
+
+func (d *draft) say(body object, said string) {
+	if said != "" {
+		within(body, "comments")[d.id()] = object{"by": d.actor.object(), "at": d.moment(), "text": d.text(said)}
+	}
+}
+
+func (d *Desk) act(ctx context.Context, ref string, others []string, do func(*draft, object) error) (string, error) {
+	return d.change(ctx, append([]string{ref}, others...), func(dr *draft) (string, error) {
+		body, at, err := dr.Spec.locate(dr.world, ref)
+		if err != nil {
+			return "", err
+		}
+		return at, do(dr, body)
+	})
+}
+
+func (d *Desk) Claim(ctx context.Context, ref string, hours int) (string, error) {
+	if hours == 0 {
+		hours = d.Spec.Limits.ClaimHours
+	}
+	return d.act(ctx, ref, nil, func(dr *draft, body object) error {
+		body["state"] = "claimed"
+		until := dr.now.Add(time.Duration(hours) * time.Hour)
+		body["claim"] = object{"by": dr.actor.object(), "until": until.Format(time.RFC3339)}
+		return nil
+	})
+}
+
+func (d *Desk) GiveUp(ctx context.Context, ref, comment string) (string, error) {
+	return d.act(ctx, ref, nil, func(dr *draft, body object) error {
+		if body["state"] != "claimed" {
+			return fmt.Errorf("%w: it is %s, not claimed", ErrInput, body["state"])
+		}
+		body["state"] = "new"
+		delete(body, "claim")
+		dr.say(body, comment)
+		return nil
+	})
+}
+
+func (d *Desk) Comment(ctx context.Context, ref, said string) (string, error) {
+	return d.act(ctx, ref, nil, func(dr *draft, body object) error {
+		if strings.TrimSpace(said) == "" {
+			return fmt.Errorf("%w: a comment says something", ErrInput)
+		}
+		dr.say(body, said)
+		return nil
+	})
+}
+
+func (d *Desk) Close(ctx context.Context, ref string, c Closing) (string, error) {
+	var others []string
+	if c.SupersededBy != "" {
+		others = append(others, c.SupersededBy)
+	}
+	return d.act(ctx, ref, others, func(dr *draft, body object) error {
+		if body["state"] == "closed" {
+			return fmt.Errorf("%w: it is closed already", ErrInput)
+		}
+		proof := object{"kind": c.Proof, "value": dr.text(c.Value)}
+		if c.Where != "" {
+			proof["where"] = c.Where
+		}
+		if c.Option != "" {
+			proof["option"] = c.Option
+		}
+		closing := object{"by": dr.actor.object(), "result": c.Result, "proof": proof}
+		if c.SupersededBy != "" {
+			_, at, err := dr.Spec.locate(dr.world, c.SupersededBy)
+			if err != nil {
+				return err
+			}
+			closing["superseded_by"] = at
+		}
+		body["state"], body["close"] = "closed", closing
+		delete(body, "claim")
+		if c.Verdict != "" {
+			body["verdict"] = c.Verdict
+		}
+		dr.say(body, c.Comment)
+		return nil
+	})
+}
+
+func (d *Desk) Reopen(ctx context.Context, ref, why string) (string, error) {
+	return d.act(ctx, ref, nil, func(dr *draft, body object) error {
+		if body["state"] != "closed" {
+			return fmt.Errorf("%w: it is %s, not closed", ErrInput, body["state"])
+		}
+		body["state"] = "new"
+		delete(body, "close")
+		delete(body, "verdict")
+		dr.say(body, why)
+		return nil
+	})
+}
+
+func (d *Desk) Edit(ctx context.Context, ref string, e Edit) (string, error) {
+	var others []string
+	after, _ := e.Fields["after"].([]any)
+	for _, to := range after {
+		others = append(others, text(to))
+	}
+	return d.act(ctx, ref, others, func(dr *draft, body object) error {
+		fields := maps.Clone(e.Fields)
+		if fields == nil {
+			fields = object{}
+		}
+		if after != nil {
+			fields["after"] = slices.Clone(after)
+		}
+		if e.Text != nil {
+			fields["text"] = dr.text(*e.Text)
+		}
+		if err := dr.straighten(fields); err != nil {
+			return err
+		}
+		maps.Copy(body, fields)
+		for _, name := range e.Remove {
+			delete(body, name)
+		}
+		dr.say(body, e.Comment)
+		return nil
+	})
+}
+
+func (d *Desk) MoveOut(ctx context.Context, ref string) (string, error) {
+	return d.change(ctx, []string{ref}, func(dr *draft) (string, error) {
+		body, at, err := dr.Spec.locate(dr.world, ref)
+		if err != nil {
+			return "", err
+		}
+		form, id, _ := strings.Cut(at, "#")
+		parent := asObject(dr.world[form][dr.Spec.FormKey])
+		if parent["id"] == id {
+			return "", fmt.Errorf("%w: %s has a form of its own", ErrInput, at)
+		}
+		moved := maps.Clone(body)
+		moved["spec"], moved["parent"] = dr.Spec.Version, form+"#"+text(parent["id"])
+		own := dr.mint(object{"name": namedAs + id, dr.Spec.FormKey: moved})
+		within(parent, "children")[id] = object{"form": own}
+		return own + "#" + id, nil
+	})
+}
+
+func (d *Desk) Repair(ctx context.Context, ref string) (string, error) {
+	return d.change(ctx, []string{ref}, func(dr *draft) (string, error) {
+		form, _, err := ParseRef(ref)
+		if err != nil {
+			return "", err
+		}
+		body := asObject(dr.world[form][dr.Spec.FormKey])
+		id := text(body["id"])
+		if body["parent"] == nil {
+			return "", fmt.Errorf("%w: %s names no parent, there is nothing to link", ErrInput, ref)
+		}
+		parent, _, err := dr.Spec.locate(dr.world, text(body["parent"]))
+		if err != nil {
+			return "", err
+		}
+		children := within(parent, "children")
+		if item := asObject(children[id]); item != nil {
+			if to, ok := item["form"].(string); ok && to != form {
+				return "", fmt.Errorf("the parent points to %s for %s: %s is a copy that nothing needs, say so to its owner", to, id, form)
+			}
+		}
+		children[id] = object{"form": form}
+		return form + "#" + id, nil
+	})
+}
+
+func within(body object, name string) object {
+	inner := asObject(body[name])
+	if inner == nil {
+		inner = object{}
+		body[name] = inner
+	}
+	return inner
+}
+
+func listed(items []string) []any {
+	out := make([]any, len(items))
+	for i, item := range items {
+		out[i] = item
+	}
+	return out
+}

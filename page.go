@@ -63,7 +63,7 @@ func (s *Spec) Page() string {
 		row(l.name, fmt.Sprint(l.n))
 	}
 	row = table("The smaller shapes", "shape", "field", "what", "there")
-	for _, shape := range []string{"actor", "asked", "claim", "close", "proof", "comment", "pointer", "blob_ref", "blob"} {
+	for _, shape := range []string{"actor", "asked", "claim", "close", "proof", "praxis", "comment", "pointer", "blob_ref", "blob"} {
 		for _, f := range s.Shapes[shape] {
 			row(shape, "`"+f.Name+"`", f.Say+s.choices(f), presence(f))
 		}
