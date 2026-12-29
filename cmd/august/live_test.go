@@ -3,13 +3,17 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jack-work/figaro/api/rpc"
 	"github.com/jack-work/figaro/api/transport"
 	"github.com/jack-work/figaro/sdk"
 
@@ -81,6 +85,159 @@ func TestAClaimTakenAwayOnAFigaro(t *testing.T) {
 	}
 }
 
+// Lanes make issues and are reaped. The issue, its child and its long text
+// must read and take a write from another when their maker is gone.
+func TestAnIssueOutlivesItsMakerOnAFigaro(t *testing.T) {
+	h := liveFigaro(t)
+	ctx := context.Background()
+	s, err := august.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lead := h.seat(t, "Mill Lead", "lead")
+	a, err := sdk.DialAngelus(transport.UnixEndpoint(h.socket))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	long := strings.Repeat("The wheel stops at low water. ", 60)
+	for _, end := range []string{"reaped", "killed"} {
+		t.Run(end, func(t *testing.T) {
+			maker, err := a.Create(ctx, []string{"scratch"}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			as := func(player string) *august.Desk {
+				h.seats["player maker"] = maker.FigaroID
+				_, forms := h.enter(t, player)
+				return &august.Desk{Spec: s, Forms: forms(""), Now: time.Now, NewID: august.RandomID}
+			}
+			root, err := as("maker").New(ctx, august.Order{Owner: lead, Title: "The wheel stops", Text: long})
+			if err != nil {
+				t.Fatal(err)
+			}
+			child, err := as("maker").New(ctx, august.Order{Parent: root, Title: "Clean the stones", Text: "Done when bare.", Own: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if end == "reaped" {
+				ttl, err := figaro.Patch(nil, map[string]any{"system": map[string]any{"ttl": "1s"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("FIGARO_ARIA", "")
+				owner, err := sdk.DialAria(sdk.Addr{Endpoint: transport.UnixEndpoint(h.socket), ID: maker.FigaroID}, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer owner.Close()
+				if _, err := owner.Set(ctx, ttl, 0); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := a.Kill(ctx, rpc.KillRequest{FigaroID: maker.FigaroID, Recursive: true, Now: true}); err != nil {
+				t.Fatal(err)
+			}
+			if !eventually(func() bool { return isGone(t, a, maker.FigaroID) }) {
+				t.Fatalf("the maker is not %s after 30 s, so this shows nothing", end)
+			}
+			r, err := as("reader").Validate(ctx, []string{root, child})
+			if err != nil || len(r.Breaks)+len(r.Unread) > 0 {
+				t.Errorf("breaks %v, unread %v, err %v", r.Breaks, r.Unread, err)
+			}
+			v, err := as("reader").Show(ctx, root)
+			if err != nil || len(v.Children) != 1 || len(v.Texts) != 1 {
+				t.Fatalf("%d children, %d texts, err %v; want one of each", len(v.Children), len(v.Texts), err)
+			}
+			for _, said := range v.Texts {
+				if said != long {
+					t.Errorf("the long text reads %q", said)
+				}
+			}
+			for _, ref := range []string{root, child} {
+				if _, err := as("lead").Claim(ctx, ref, 0); err != nil {
+					t.Errorf("claim %s: %v", ref, err)
+				}
+			}
+			if _, err := as("lead").Edit(ctx, root, august.Edit{Fields: map[string]any{"priority": "now"}}); err != nil {
+				t.Errorf("the owner in the place of the maker: %v", err)
+			}
+		})
+	}
+}
+
+func isGone(t *testing.T, a *sdk.Angelus, id string) bool {
+	t.Helper()
+	l, err := a.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range l.Figaros {
+		if row.ID == id {
+			return row.ReapedAt > 0
+		}
+	}
+	return true
+}
+
+func eventually(done func() bool) bool {
+	for range 300 {
+		if done() {
+			return true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
+}
+
+// Each writer has a connection of its own. A writer may be told that others
+// were faster every time; what it was told is written must be there.
+func TestManyWritersOnAFigaro(t *testing.T) {
+	h := liveFigaro(t)
+	ctx := context.Background()
+	s, err := august.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.seat(t, "Mill Lead", "lead")
+	_, forms := h.enter(t, "lead")
+	desk := func() *august.Desk {
+		return &august.Desk{Spec: s, Forms: forms(""), Now: time.Now, NewID: august.RandomID}
+	}
+	ref, err := desk().New(ctx, august.Order{Title: "The wheel stops", Text: "Done when it turns."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const writers, each = 6, 5
+	var written, late, failed atomic.Int64
+	var all sync.WaitGroup
+	for w := range writers {
+		all.Go(func() {
+			d := desk()
+			for n := range each {
+				switch _, err := d.Comment(ctx, ref, fmt.Sprintf("writer %d, word %d", w, n)); {
+				case err == nil:
+					written.Add(1)
+				case errors.Is(err, august.ErrMoved):
+					late.Add(1)
+				default:
+					failed.Add(1)
+					t.Error(err)
+				}
+			}
+		})
+	}
+	all.Wait()
+	v, err := desk().Show(ctx, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, _ := v.Issue["comments"].(map[string]any)
+	t.Logf("%d written, %d late, %d failed", written.Load(), late.Load(), failed.Load())
+	if int64(len(kept)) != written.Load() || written.Load() < each {
+		t.Errorf("%d comments are there, %d were written", len(kept), written.Load())
+	}
+}
+
 func startFigaro(t *testing.T, binary string) *liveHouse {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "f")
@@ -95,7 +252,7 @@ func startFigaro(t *testing.T, binary string) *liveHouse {
 		}
 	}
 	for name, body := range map[string]string{
-		"config/config.toml":            "default_outfit = \"scratch\"\ninteractive = false\n",
+		"config/config.toml":            "default_outfit = \"scratch\"\ninteractive = false\n[memory]\nsweep_interval_seconds = 1\nkeepalive_minutes = 0\n",
 		"config/providers/gateway.toml": "base_url = \"http://127.0.0.1:9/v1\"\n",
 		"config/outfits/scratch.toml":   "[system]\nprovider = \"gateway\"\nmodel = \"auto\"\nmax_tokens = 64\nmax_context_tokens = 200000\n",
 	} {
