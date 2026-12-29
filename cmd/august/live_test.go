@@ -112,7 +112,7 @@ func TestAnIssueOutlivesItsMakerOnAFigaro(t *testing.T) {
 				}
 				life = &ttl
 			}
-			maker, err := a.Create(ctx, []string{"scratch"}, life)
+			maker, err := a.FormBind(ctx, "null", []string{"scratch"}, life)
 			if err != nil {
 				t.Fatal(err)
 			}
