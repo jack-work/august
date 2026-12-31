@@ -93,6 +93,9 @@ func page(v august.View) string {
 			fmt.Fprintf(&b, "%s: %v\n", key, i[key])
 		}
 	}
+	if short := v.Beside["short"]; short != nil {
+		fmt.Fprintf(&b, "in short: %v\n", short)
+	}
 	if about := v.Beside["about"]; about != nil {
 		fmt.Fprintf(&b, "about: %v\n", about)
 	}

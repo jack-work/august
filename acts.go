@@ -31,6 +31,7 @@ type Order struct {
 	Beside    bool     `json:"beside"`
 	Own       bool     `json:"own"`
 	About     string   `json:"about"`
+	Short     string   `json:"short"`
 }
 
 type Closing struct {
@@ -50,6 +51,7 @@ type Edit struct {
 	Text    *string
 	Owner   string
 	About   *string
+	Short   *string
 	Comment string
 }
 
@@ -77,7 +79,7 @@ func (d *Desk) New(ctx context.Context, o Order) (string, error) {
 			}
 			body["spec"] = dr.Spec.Version
 			at := dr.mint(object{"name": namedAs + id, dr.Spec.FormKey: body}) + "#" + id
-			return at, dr.beside(at, o.Owner, &o.About)
+			return at, dr.beside(at, o.Owner, &o.About, &o.Short)
 		}
 		parent, at, err := dr.parent(o.Parent)
 		if err != nil {
@@ -442,7 +444,7 @@ func (d *Desk) Edit(ctx context.Context, ref string, e Edit) (string, error) {
 			}
 			fields["owner"] = owner.object()
 		}
-		if err := dr.beside(dr.at, e.Owner, e.About); err != nil {
+		if err := dr.beside(dr.at, e.Owner, e.About, e.Short); err != nil {
 			return err
 		}
 		if err := dr.straighten(fields); err != nil {

@@ -19,7 +19,7 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 - **A role that is gone** answers for nothing. The validator names its open issues, and who asked for one, or a person, gives it to another role, with a comment that says why. A role with a new name keeps its issues.
 - **Who acted** is what the CLI wrote: a record and no proof. A figaro can write past the CLI, and a tool can call itself a person. The form's history names the figaro behind each write. What a person wrote by hand is judged by what the form says now, not by the way it came there; what a person erased is a note, no break.
 - **A question** is for a person, and its owner is the role that asks. The answer is his words, with the place where he said them; whoever writes it down closes the question.
-- **Beside an issue** stand fields that an older August does not know, under `august_more` by the id of the issue: what it is `about` (any form, issue or figaro), a single figaro as its `owner`, and the mark that its answer was `delivered`. An older one reads and writes the issue and leaves them alone.
+- **Beside an issue** stand fields that an older August does not know, under `august_more` by the id of the issue: what it is `about` (any form, issue or figaro), its title in `short` for a phone, a single figaro as its `owner`, and the mark that its answer was `delivered`. An older one reads and writes the issue and leaves them alone.
 - **A single figaro** may own an issue without a role: `--owner me`, and by itself for one that holds none. The answer goes to him. A role stands behind him in `owner`, for a figaro can go and the issue stays.
 - **What waits for a person** stands in one form named `august waits <person>`: his open questions and nothing else, for a page to show. `august index` compares and mends it like an index, and the issue is right where they differ.
 - **An answer is told once.** `august deliver` tells whoever holds the role now, or the single figaro, and writes the mark. If nobody is there it sends nothing and waits. `august index --follow --deliver` does it for each question that closed since the list was made and bears no mark after a minute, however it was closed. Who wrote the answer down himself is not told of it.
@@ -123,6 +123,8 @@ The shape stands in [proto/august/v1/issue.proto](../proto/august/v1/issue.proto
 | limit | value |
 |---|---|
 | a title and every other single line, bytes | 120 |
+| the title in short, letters | 40 |
+| a title above this is warned of, letters | 60 |
 | a text before it becomes a blob, bytes | 1024 |
 | one inline item, bytes | 2048 |
 | all inline items of a parent, bytes | 16384 |

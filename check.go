@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 type World map[string]map[string]any
@@ -342,6 +343,10 @@ func (c *checker) value(at, path string, f Field, value any, now map[string]stri
 				stored[i] = enumName(name)
 			}
 			wrong("one of " + strings.Join(stored, ", ") + odd(value))
+		}
+	case "short":
+		if strings.TrimSpace(text) == "" || strings.ContainsFunc(text, unicode.IsControl) || utf8.RuneCountInString(text) > c.spec.Limits.Short {
+			wrong(fmt.Sprintf("one line of at most %d letters", c.spec.Limits.Short))
 		}
 	case "line":
 		if strings.TrimSpace(text) == "" || strings.ContainsFunc(text, unicode.IsControl) {

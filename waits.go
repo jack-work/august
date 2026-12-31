@@ -166,7 +166,7 @@ func (d *Desk) waiting(ctx context.Context, form, person string, since time.Time
 			continue
 		}
 		entry := object{"issue": ref, "title": body["title"], "at": asObject(body["asked"])["at"], "priority": body["priority"], "asker": hearer(body, beside, posts)}
-		for key, value := range map[string]any{"options": body["options"], "about": beside["about"], "broken": one.entry["broken"]} {
+		for key, value := range map[string]any{"options": body["options"], "about": beside["about"], "short": beside["short"], "broken": one.entry["broken"]} {
 			if value != nil {
 				entry[key] = value
 			}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jack-work/august"
 )
@@ -240,6 +241,7 @@ func defineNew(c *call) func(context.Context) error {
 	text.define(c, "text", "what is asked, and when it is done")
 	c.flags.StringVar(&o.Title, "title", "", "one line")
 	c.flags.StringVar(&o.Type, "type", "work", "work, review or question")
+	c.flags.StringVar(&o.Short, "short", "", "the title in a few words, at most 40 letters, for a phone")
 	c.flags.StringVar(&o.About, "about", "", "the form, the issue or the figaro it is about: @form, @form#id or a figaro's 32 digits")
 	owner := "the role that answers for it, by its name or the id of its form, or one single figaro: me or its 32 digits (default: the role you act for, else you)"
 	if c.verb.name == "child" {
@@ -267,6 +269,9 @@ func defineNew(c *call) func(context.Context) error {
 			o.Parent = c.args[0]
 		}
 		ref, err := c.desk.New(ctx, o)
+		if letters, most := utf8.RuneCountInString(o.Title), c.desk.Spec.Limits.Advised; err == nil && o.Short == "" && letters > most {
+			fmt.Fprintf(c.err, "note: the title has %d letters, and a phone shows about %d: keep it under %d and put the rest in the text, or say it in a few words with august edit '%s' --short\n", letters, c.desk.Spec.Limits.Short, most, ref)
+		}
 		return c.told(ctx, ref, err)
 	}
 }
@@ -406,6 +411,7 @@ func defineEdit(c *call) func(context.Context) error {
 	text.define(c, "text", "another text")
 	owner := c.flags.String("owner", "", "another role, by its name or the id of its form, or one single figaro: me or its 32 digits")
 	about := c.flags.String("about", "", "the form, the issue or the figaro it is about")
+	short := c.flags.String("short", "", "the title in a few words, at most 40 letters, for a phone")
 	single := map[string]string{"title": "title", "priority": "priority", "subject": "subject", "answerer": "answerer", "not-before": "not_before"}
 	for flagName := range single {
 		c.flags.String(flagName, "", "another "+strings.ReplaceAll(flagName, "-", " "))
@@ -432,6 +438,8 @@ func defineEdit(c *call) func(context.Context) error {
 			switch f.Name {
 			case "about":
 				e.About = about
+			case "short":
+				e.Short = short
 			case "after":
 				list("after", after)
 			case "option":
@@ -457,7 +465,7 @@ func defineEdit(c *call) func(context.Context) error {
 		if err != nil {
 			return err
 		}
-		if len(e.Fields)+len(e.Remove) == 0 && e.Text == nil && e.Owner == "" && e.About == nil {
+		if len(e.Fields)+len(e.Remove) == 0 && e.Text == nil && e.Owner == "" && e.About == nil && e.Short == nil {
 			return badUse("say what to change: august edit -h")
 		}
 		ref, err := c.desk.Edit(ctx, c.args[0], e)

@@ -53,6 +53,8 @@ func (s *Spec) Page() string {
 		n    int
 	}{
 		{"a title and every other single line, bytes", s.Limits.Title},
+		{"the title in short, letters", s.Limits.Short},
+		{"a title above this is warned of, letters", s.Limits.Advised},
 		{"a text before it becomes a blob, bytes", s.Limits.Text},
 		{"one inline item, bytes", s.Limits.Inline},
 		{"all inline items of a parent, bytes", s.Limits.InlineTotal},

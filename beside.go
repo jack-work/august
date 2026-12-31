@@ -96,7 +96,7 @@ func (d *draft) ownerOf(o Order) (Role, error) {
 	return Role{}, nil
 }
 
-func (d *draft) beside(at, owner string, about *string) error {
+func (d *draft) beside(at, owner string, about, short *string) error {
 	form, id, _ := strings.Cut(at, "#")
 	now := object{}
 	for key, value := range d.world.beside(d.Spec, &node{ref: at, parent: text(asObject(d.world[form][d.Spec.FormKey])["parent"])}) {
@@ -112,10 +112,13 @@ func (d *draft) beside(at, owner string, about *string) error {
 	case owner != "":
 		delete(now, "owner")
 	}
-	if about != nil {
-		delete(now, "about")
-		if *about != "" {
-			now["about"] = *about
+	for name, said := range map[string]*string{"about": about, "short": short} {
+		if said == nil {
+			continue
+		}
+		delete(now, name)
+		if *said != "" {
+			now[name] = *said
 		}
 	}
 	d.setBeside(form, id, now)
@@ -146,7 +149,7 @@ func (d *draft) inherit(parent, at string, o Order) error {
 		above := &node{ref: parent, parent: text(asObject(d.world[form][d.Spec.FormKey])["parent"])}
 		owner = text(asObject(d.world.beside(d.Spec, above)["owner"])["figaro"])
 	}
-	return d.beside(at, owner, &o.About)
+	return d.beside(at, owner, &o.About, &o.Short)
 }
 
 func (d *draft) nameOf(figaro string) (string, error) {

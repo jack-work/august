@@ -62,7 +62,7 @@ func TestAnOlderAugustGoesOnOnAFigaro(t *testing.T) {
 	_, err = as("lead").MakeWaits(ctx, "baker", "Mill Reader")
 	check("list", err)
 	lane := h.seats["player lane"]
-	root, err := as("lane").New(ctx, august.Order{Title: "Paint the mill", Text: "All of it.", About: lane})
+	root, err := as("lane").New(ctx, august.Order{Title: "Paint the mill", Text: "All of it.", About: lane, Short: "Paint it"})
 	check("new", err)
 	item, err := as("lane").New(ctx, august.Order{Parent: root, Type: "question", Answerer: "baker", Title: "Which colour?", Text: "One.", About: root, Beside: true})
 	check("child", err)

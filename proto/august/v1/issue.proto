@@ -204,6 +204,8 @@ message Beside {
   Single owner = 2;
   Told telling = 3;
   Told delivered = 4;
+  // The title in a few words, for a phone.
+  string short = 5;
 }
 
 message Single {
@@ -236,6 +238,7 @@ message Waiting {
   string about = 6;
   Issue.Priority priority = 7;
   repeated string broken = 8;
+  string short = 9;
 }
 
 message Hearer {

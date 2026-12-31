@@ -34,6 +34,8 @@ type Spec struct {
 
 type Limits struct {
 	Title        int `json:"title_bytes"`
+	Short        int `json:"short_letters"`
+	Advised      int `json:"title_letters_advised"`
 	Text         int `json:"text_bytes"`
 	Inline       int `json:"inline_bytes"`
 	InlineTotal  int `json:"inline_total_bytes"`

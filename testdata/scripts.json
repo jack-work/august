@@ -229,6 +229,10 @@
     {"as": "lead", "run": ["new", "--type", "question", "--answerer", "Baker", "--title", "How many sacks?", "--text", "Ten or more.", "--about", "sacks"], "exit": 3, "has": ["beside.about: wants @form"]},
     {"as": "lead", "run": ["new", "--type", "question", "--answerer", "Baker", "--title", "How many sacks?", "--text", "Ten or more."]},
     {"as": "lead", "tick": true, "has": ["1 mended", "\"questions\":{", "\"title\":\"Which flour?\"", "\"options\":[\"rye\",\"wheat\"]", "\"about\":\"$lead\"", "\"figaro\":\"", "\"title\":\"How many sacks?\"", "\"name\":\"Mill Lead\"", "\"priority\":\"NEXT\""]},
+    {"as": "lead", "run": ["edit", "@3", "--short", "How many sacks do you want in the store?!"], "exit": 3, "has": ["beside.short: wants one line of at most 40 letters"]},
+    {"as": "lead", "run": ["edit", "@3", "--short", "Säcke?"]},
+    {"as": "lead", "run": ["show", "@3"], "has": ["in short: Säcke?", "How many sacks?"]},
+    {"as": "lead", "tick": true, "has": ["\"short\":\"Säcke?\""]},
     {"as": "lane", "run": ["list", "--owner", "me"], "has": ["Which flour?"], "not": ["How many"]},
     {"as": "lane", "run": ["show", "@2"], "has": ["about: $lead", "the role Mill Reader stands behind it"]},
     {"as": "baker", "run": ["answer", "@2", "--words", "Rye, as always.", "--where", "At the mill", "--option", "rye"]},
@@ -242,6 +246,11 @@
     {"as": "lead", "run": ["edit", "@3", "--owner", "me"], "has": ["(figaro "]},
     {"as": "lead", "run": ["edit", "@3", "--owner", "Mill Lead"], "has": ["owner Mill Lead"], "not": ["(figaro "]},
     {"as": "lead", "run": ["validate", "@2", "@3"], "not": ["note", "not read"]}
+  ]},
+  {"name": "a title too long for a phone", "steps": [
+    {"as": "lead", "run": ["new", "--title", "The mill wheel stops at low water and nobody knows since when it does", "--text", "Look."], "has": ["note: the title has 69 letters", "--short"]},
+    {"as": "lead", "run": ["new", "--title", "The mill wheel stops at low water and nobody knows since when it does", "--short", "The wheel stops", "--text", "Look."], "not": ["note:"]},
+    {"as": "lead", "run": ["new", "--title", "The mill wheel stops at low water", "--text", "Look."], "not": ["note:"]}
   ]},
   {"name": "an issue is changed by hand", "steps": [
     {"as": "lead", "run": ["index", "--owner", "Mill Lead", "--make"]},

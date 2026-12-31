@@ -8,6 +8,8 @@
   "pointer_key": "august-index",
   "limits": {
     "title_bytes": 120,
+    "short_letters": 40,
+    "title_letters_advised": 60,
     "text_bytes": 1024,
     "inline_bytes": 2048,
     "inline_total_bytes": 16384,
@@ -145,6 +147,7 @@
     ],
     "beside": [
       {"name": "about", "kind": "place", "change": {"in": ["new", "claimed", "review"], "by": ["asker", "owner", "holder"]}, "say": "the form, issue or figaro it is about"},
+      {"name": "short", "kind": "short", "change": {"in": ["new", "claimed", "review"], "by": ["asker", "owner"]}, "say": "the title in a few words, for a phone"},
       {"name": "owner", "kind": "object", "of": "single", "change": {"in": ["new", "claimed"], "by": ["asker", "owner"]}, "say": "one single figaro that answers for it; the role in owner stands behind it"},
       {"name": "telling", "kind": "object", "of": "told", "say": "the answer is being told"},
       {"name": "delivered", "kind": "object", "of": "told", "say": "who was told how the question ended"}
@@ -169,6 +172,7 @@
     "waiting": [
       {"name": "issue", "kind": "name", "required": true, "say": "the question"},
       {"name": "title", "kind": "line", "required": true, "say": "as in the issue"},
+      {"name": "short", "kind": "short", "say": "the title in a few words, for a phone"},
       {"name": "asker", "kind": "object", "of": "hearer", "required": true, "say": "who hears the answer"},
       {"name": "at", "kind": "time", "required": true, "say": "asked.at"},
       {"name": "options", "kind": "list", "of": "line", "say": "as in the issue; free words are always allowed"},
