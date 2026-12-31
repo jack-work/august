@@ -302,4 +302,12 @@ func TestAFormThatIsGoneLeavesTheIndexAlone(t *testing.T) {
 	if got := tick(); got != 0 {
 		t.Errorf("%d mended with nothing new", got)
 	}
+	short := must(t)(d.New(ctx, august.Order{Title: "Never seen", Text: "Gone at once."}))
+	at, shortID, _ := strings.Cut(short, "#")
+	forms.Kill(at)
+	must(t)(d.Comment(ctx, root, "Something else happens."))
+	tick()
+	if entry := entries(t, forms, d)[shortID]; entry != nil {
+		t.Errorf("made and gone between two looks, it stays: %v", entry)
+	}
 }

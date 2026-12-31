@@ -97,7 +97,7 @@ func (f *Follower) mendAll(ctx context.Context, listed []Listed, settle func(con
 		var err error
 		switch {
 		case strings.HasPrefix(l.Name, indexNamed):
-			one, err = f.mend(ctx, l.Form, changed, first)
+			one, err = f.mend(ctx, l.Form, changed, written, first)
 		case strings.HasPrefix(l.Name, waitsNamed):
 			one, err = d.waits(ctx, l.Form, changed, first, true)
 		}
@@ -114,7 +114,7 @@ func (f *Follower) mendAll(ctx context.Context, listed []Listed, settle func(con
 	return mended, errors.Join(failed...)
 }
 
-func (f *Follower) mend(ctx context.Context, index string, changed []string, whole bool) (IndexReport, error) {
+func (f *Follower) mend(ctx context.Context, index string, changed []string, written map[string]int64, whole bool) (IndexReport, error) {
 	d := f.desk
 	b, err := d.forms().Read(ctx, index)
 	if err != nil {
@@ -125,7 +125,14 @@ func (f *Follower) mend(ctx context.Context, index string, changed []string, who
 	if to, err := d.pointer(ctx, role.Form); err != nil || to != index {
 		return IndexReport{}, err
 	}
-	differs, err := d.index(ctx, index, role.Form, slices.Clone(changed), whole, true)
+	look := slices.Clone(changed)
+	for _, entry := range asObject(asObject(b.Keys[d.Spec.IndexKey])["issues"]) {
+		form := text(asObject(entry)["form"])
+		if _, listed := written[form]; !listed && formShape.MatchString(form) && !slices.Contains(look, form) {
+			look = append(look, form)
+		}
+	}
+	differs, err := d.index(ctx, index, role.Form, look, whole, true)
 	return IndexReport{Form: index, Owner: role, Issues: len(asObject(asObject(b.Keys[d.Spec.IndexKey])["issues"])), Differs: differs}, err
 }
 
