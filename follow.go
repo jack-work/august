@@ -40,6 +40,7 @@ func (f *Follower) deliverAll(ctx context.Context, listed []Listed) ([]Delivery,
 	d := f.desk
 	var told []Delivery
 	var failed []error
+	open := map[string]bool{}
 	for _, l := range listed {
 		if !strings.HasPrefix(l.Name, waitsNamed) {
 			continue
@@ -50,9 +51,9 @@ func (f *Follower) deliverAll(ctx context.Context, listed []Listed) ([]Delivery,
 			continue
 		}
 		closed := asObject(asObject(b.Keys[d.Spec.WaitsKey])["closed"])
-		maps.DeleteFunc(f.tried, func(id string, _ time.Time) bool { return closed[id] == nil })
 		for _, id := range sorted(closed) {
 			at, _ := clock(asObject(closed[id])["at"])
+			open[id] = true
 			if now := d.Now(); now.Sub(at) < leftToOthers || now.Sub(f.tried[id]) < leftToOthers {
 				continue
 			}
@@ -65,6 +66,7 @@ func (f *Follower) deliverAll(ctx context.Context, listed []Listed) ([]Delivery,
 			}
 		}
 	}
+	maps.DeleteFunc(f.tried, func(id string, _ time.Time) bool { return !open[id] })
 	return told, errors.Join(failed...)
 }
 

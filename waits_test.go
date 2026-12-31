@@ -2,6 +2,7 @@ package august_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -189,5 +190,46 @@ func TestAnItemTakesWhatStandsBesideItAlong(t *testing.T) {
 	}
 	if r, err := a.d.Validate(ctx, nil); err != nil || len(r.Breaks)+len(r.Notes) > 1 {
 		t.Errorf("%v %v", r, err)
+	}
+}
+
+func TestAMarkThatFailsOnceIsWrittenAgain(t *testing.T) {
+	a := ask(t)
+	a.list(t)
+	ref := a.question(t, "Sell it?")
+	a.as("baker").answer(t, ref, "No.")
+	writes := 0
+	a.forms.Meanwhile = func(*fake.Forms) error {
+		if writes++; writes == 2 {
+			return errors.New("the disk is slow")
+		}
+		return nil
+	}
+	if one, err := a.d.Deliver(ctx, ref); err != nil || !one.Told {
+		t.Errorf("%+v, %v", one, err)
+	}
+	for range 3 {
+		a.tick(t, 3*time.Minute)
+	}
+	if len(a.forms.Said) != 1 {
+		t.Errorf("said %v", a.forms.Said)
+	}
+}
+
+func TestWhoIsAwayIsLookedForOnceAMinute(t *testing.T) {
+	a := ask(t)
+	a.list(t)
+	if _, err := a.d.MakeWaits(ctx, "miller", "Mill Reader"); err != nil {
+		t.Fatal(err)
+	}
+	ref := a.as(chat).question(t, "Which colour?")
+	a.as("baker").answer(t, ref, "Red.")
+	a.forms.Deaf, a.forms.Asked = true, 0
+	a.tick(t, 2*time.Minute)
+	for range 9 {
+		a.tick(t, 5*time.Second)
+	}
+	if a.forms.Asked != 1 {
+		t.Errorf("tried %d times in a minute", a.forms.Asked)
 	}
 }

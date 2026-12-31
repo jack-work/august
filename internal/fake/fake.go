@@ -26,6 +26,7 @@ type Forms struct {
 	Figaros   map[string]string
 	Said      []string
 	Deaf      bool
+	Asked     int
 
 	held  map[string][]august.Writing
 	state map[string]form.Snapshot
@@ -168,6 +169,7 @@ func (f *Forms) Figaro(_ context.Context, id string) (string, bool, error) {
 }
 
 func (f *Forms) Tell(_ context.Context, id, said string) error {
+	f.Asked++
 	if f.Deaf {
 		return errors.New("it does not take a message")
 	}

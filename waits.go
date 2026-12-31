@@ -20,6 +20,7 @@ import (
 const (
 	tellingLasts = 2 * time.Minute
 	leftToOthers = time.Minute
+	breath       = 300 * time.Millisecond
 )
 
 type Delivery struct {
@@ -275,11 +276,17 @@ func (d *Desk) Deliver(ctx context.Context, ref string) (Delivery, error) {
 		}
 	}
 	out.Told = true
-	return out, d.markIt(ctx, v.Ref, end, func(beside object) bool {
-		delete(beside, "telling")
-		beside["delivered"] = mark()
-		return true
-	})
+	for range tries {
+		if err = d.markIt(ctx, v.Ref, end, func(beside object) bool {
+			delete(beside, "telling")
+			beside["delivered"] = mark()
+			return true
+		}); err == nil || errors.Is(err, ErrMoved) || ctx.Err() != nil {
+			break
+		}
+		time.Sleep(breath)
+	}
+	return out, err
 }
 
 func (d *Desk) markIt(ctx context.Context, ref, end string, set func(object) bool) error {
