@@ -118,7 +118,7 @@ func play(t *testing.T, open func(now func() time.Time) house) {
 				}
 				if st.Tick {
 					if follower == nil {
-						follower = (&august.Desk{Spec: spec, Forms: forms(st.As), Now: now, NewID: august.RandomID}).Follower()
+						follower = (&august.Desk{Spec: spec, Forms: forms(st.As), Now: now, NewID: august.RandomID}).Follower(true)
 					}
 					tick(t, follower, forms(st.As), &out)
 				}
@@ -212,6 +212,10 @@ func (h *fakeHouse) enter(_ *testing.T, player string) (string, func(string) aug
 	id := players[player]
 	return id, func(person string) august.Forms {
 		h.forms.By = august.Caller{Figaro: id}
+		h.forms.Figaros = map[string]string{}
+		for name, id := range players {
+			h.forms.Figaros[id] = "chat of " + name
+		}
 		if id == "" {
 			h.forms.By.Person = person
 		}
@@ -277,12 +281,12 @@ func byHand(t *testing.T, forms august.Forms, at string, value any, said func(st
 func tick(t *testing.T, f *august.Follower, forms august.Forms, out *bytes.Buffer) {
 	t.Helper()
 	ctx := context.Background()
-	mended, err := f.Tick(ctx, func(context.Context) error { return nil })
+	mended, _, err := f.Tick(ctx, func(context.Context) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	fmt.Fprintln(out, len(mended), "mended")
-	listed, err := forms.Named(ctx, "august index ")
+	listed, err := forms.Named(ctx, "august ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +295,10 @@ func tick(t *testing.T, f *august.Follower, forms august.Forms, out *bytes.Buffe
 		if err != nil {
 			t.Fatal(err)
 		}
-		raw, _ := json.Marshal(b.Keys["august_index"])
-		fmt.Fprintf(out, "%s %s\n", l.Name, raw)
+		for _, key := range []string{"august_index", "august_waits"} {
+			if raw, _ := json.Marshal(b.Keys[key]); b.Keys[key] != nil {
+				fmt.Fprintf(out, "%s %s\n", l.Name, raw)
+			}
+		}
 	}
 }

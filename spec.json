@@ -3,6 +3,8 @@
   "form_key": "august",
   "blob_key": "august_blob",
   "index_key": "august_index",
+  "beside_key": "august_more",
+  "waits_key": "august_waits",
   "pointer_key": "august-index",
   "limits": {
     "title_bytes": 120,
@@ -50,7 +52,7 @@
   ],
   "parties": [
     {"name": "asker", "say": "who made the issue (asked.by); for a figaro without a role, and for a role that is gone, the owner stands in"},
-    {"name": "owner", "say": "who holds the role named in owner"},
+    {"name": "owner", "say": "who holds the role named in owner, and the single figaro named beside it"},
     {"name": "holder", "say": "who has the running claim (claim.by)"},
     {"name": "parent_holder", "say": "the holder of the parent"},
     {"name": "reviewer", "say": "anyone but the holder: not that figaro, and nobody who holds the role it claimed for"},
@@ -140,6 +142,48 @@
       {"name": "closed_at", "kind": "time", "say": "when it was closed; it leaves the index some days later"},
       {"name": "comments", "kind": "count", "say": "how many it has, so that a new one is seen"},
       {"name": "broken", "kind": "list", "of": "line", "say": "the issue breaks the spec, by rule and field; the entry says what stood there before it broke"}
+    ],
+    "beside": [
+      {"name": "about", "kind": "place", "change": {"in": ["new", "claimed", "review"], "by": ["asker", "owner", "holder"]}, "say": "the form, issue or figaro it is about"},
+      {"name": "owner", "kind": "object", "of": "single", "change": {"in": ["new", "claimed"], "by": ["asker", "owner"]}, "say": "one single figaro that answers for it; the role in owner stands behind it"},
+      {"name": "telling", "kind": "object", "of": "told", "say": "the answer is being told"},
+      {"name": "delivered", "kind": "object", "of": "told", "say": "who was told how the question ended"}
+    ],
+    "single": [
+      {"name": "figaro", "kind": "aria", "required": true, "say": "the figaro"},
+      {"name": "name", "kind": "line", "required": true, "say": "what it was called then, for people"}
+    ],
+    "told": [
+      {"name": "to", "kind": "aria", "required": true, "say": "the figaro"},
+      {"name": "at", "kind": "time", "required": true, "say": "when"},
+      {"name": "of", "kind": "id", "required": true, "say": "of which end: the first 12 hex digits of the sha256 of close; reopened and answered again it is another"}
+    ],
+    "waits": [
+      {"name": "spec", "kind": "spec", "required": true, "say": "version of this file"},
+      {"name": "person", "kind": "line", "required": true, "say": "who has to answer"},
+      {"name": "behind", "kind": "object", "of": "role", "required": true, "say": "the role that stands behind a question of a single figaro"},
+      {"name": "since", "kind": "time", "required": true, "say": "when the list was made; what was closed before is not told"},
+      {"name": "questions", "kind": "map", "of": "waiting", "say": "the open ones by id; a copy, the issue is the truth"},
+      {"name": "closed", "kind": "map", "of": "untold", "say": "those that ended and whose asker was not told yet"}
+    ],
+    "waiting": [
+      {"name": "issue", "kind": "name", "required": true, "say": "the question"},
+      {"name": "title", "kind": "line", "required": true, "say": "as in the issue"},
+      {"name": "asker", "kind": "object", "of": "hearer", "required": true, "say": "who hears the answer"},
+      {"name": "at", "kind": "time", "required": true, "say": "asked.at"},
+      {"name": "options", "kind": "list", "of": "line", "say": "as in the issue; free words are always allowed"},
+      {"name": "about", "kind": "place", "say": "the form, issue or figaro it is about"},
+      {"name": "priority", "kind": "enum", "of": "priorities", "required": true, "say": "as in the issue"},
+      {"name": "broken", "kind": "list", "of": "line", "say": "as in an index"}
+    ],
+    "hearer": [
+      {"name": "name", "kind": "line", "required": true, "say": "for people"},
+      {"name": "role", "kind": "form", "say": "a role: whoever holds it when the answer comes"},
+      {"name": "figaro", "kind": "aria", "say": "a single figaro"}
+    ],
+    "untold": [
+      {"name": "issue", "kind": "name", "required": true, "say": "the question"},
+      {"name": "at", "kind": "time", "required": true, "say": "when it was closed"}
     ],
     "praxis": [
       {"name": "by", "kind": "object", "of": "actor", "required": true, "say": "who broke it up"},

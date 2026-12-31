@@ -198,6 +198,57 @@ message Blob {
   string text = 2;
 }
 
+// Beside the issues of a form, under "august_more" by the id of the issue.
+message Beside {
+  string about = 1;
+  Single owner = 2;
+  Told telling = 3;
+  Told delivered = 4;
+}
+
+message Single {
+  string figaro = 1;
+  string name = 2;
+}
+
+message Told {
+  string to = 1;
+  google.protobuf.Timestamp at = 2;
+  string of = 3;
+}
+
+// What waits for one person, under "august_waits".
+message Waits {
+  int32 spec = 1;
+  string person = 2;
+  Role behind = 3;
+  google.protobuf.Timestamp since = 4;
+  map<string, Waiting> questions = 5;
+  map<string, Untold> closed = 6;
+}
+
+message Waiting {
+  string issue = 1;
+  string title = 2;
+  Hearer asker = 3;
+  google.protobuf.Timestamp at = 4;
+  repeated string options = 5;
+  string about = 6;
+  Issue.Priority priority = 7;
+  repeated string broken = 8;
+}
+
+message Hearer {
+  string name = 1;
+  string role = 2;
+  string figaro = 3;
+}
+
+message Untold {
+  string issue = 1;
+  google.protobuf.Timestamp at = 2;
+}
+
 message Index {
   int32 spec = 1;
   Role owner = 2;

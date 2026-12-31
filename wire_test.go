@@ -97,7 +97,8 @@ func TestProtoAndSpecNameTheSame(t *testing.T) {
 	for shape, message := range map[string]string{
 		"issue": "Issue", "role": "Role", "actor": "Actor", "asked": "Asked", "claim": "Claim", "close": "Close",
 		"proof": "Proof", "praxis": "Praxis", "comment": "Comment", "carried": "Carried", "blob_ref": "BlobRef",
-		"blob": "Blob", "index": "Index", "entry": "Entry",
+		"blob": "Blob", "index": "Index", "entry": "Entry", "beside": "Beside", "single": "Single", "told": "Told",
+		"waits": "Waits", "waiting": "Waiting", "hearer": "Hearer", "untold": "Untold",
 	} {
 		var want []string
 		for _, f := range s.Shapes[shape] {

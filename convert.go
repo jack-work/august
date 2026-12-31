@@ -265,7 +265,9 @@ func (c *conversion) carry(ctx context.Context, one *Carried, entry object, writ
 			if err != nil {
 				return "", err
 			}
-			ref = dr.place(above, at, body, Order{Own: true, Beside: true})
+			if ref, err = dr.place(above, at, body, Order{Own: true, Beside: true}); err != nil {
+				return "", err
+			}
 		}
 		if !write {
 			one.Would = dr.shown(ref)

@@ -38,12 +38,13 @@ type Report struct {
 }
 
 var (
-	idShape   = regexp.MustCompile(`^[0-9a-f]{12}$`)
-	formShape = regexp.MustCompile(`^@(?:[0-9a-f]{8}|[0-9a-f]{32})$`)
-	ariaShape = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	refShape  = regexp.MustCompile(`^@(?:[0-9a-f]{8}|[0-9a-f]{32})#[0-9a-f]{12}$`)
-	likeRef   = regexp.MustCompile(`^[@#0-9a-f]+$`)
-	shaShape  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	idShape    = regexp.MustCompile(`^[0-9a-f]{12}$`)
+	formShape  = regexp.MustCompile(`^@(?:[0-9a-f]{8}|[0-9a-f]{32})$`)
+	ariaShape  = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	placeShape = regexp.MustCompile(`^(?:@(?:[0-9a-f]{8}|[0-9a-f]{32})(?:#[0-9a-f]{12})?|[0-9a-f]{32})$`)
+	refShape   = regexp.MustCompile(`^@(?:[0-9a-f]{8}|[0-9a-f]{32})#[0-9a-f]{12}$`)
+	likeRef    = regexp.MustCompile(`^[@#0-9a-f]+$`)
+	shaShape   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 type object = map[string]any
@@ -110,13 +111,13 @@ func (c *checker) addField(rule, at, field, say string, args ...any) {
 func (c *checker) form(form string) {
 	body, ok := c.world[form][c.spec.FormKey].(object)
 	held := 0
-	for _, key := range []string{c.spec.FormKey, c.spec.BlobKey, c.spec.IndexKey} {
+	for _, key := range []string{c.spec.FormKey, c.spec.BlobKey, c.spec.IndexKey, c.spec.WaitsKey} {
 		if c.world[form][key] != nil {
 			held++
 		}
 	}
 	if held > 1 {
-		c.add("two_in_one", form, "it holds more than one of %s, %s and %s", c.spec.FormKey, c.spec.BlobKey, c.spec.IndexKey)
+		c.add("two_in_one", form, "it holds more than one of %s, %s, %s and %s", c.spec.FormKey, c.spec.BlobKey, c.spec.IndexKey, c.spec.WaitsKey)
 	}
 	if blob, isBlob := c.world[form][c.spec.BlobKey].(object); isBlob && !ok {
 		c.shape(form, "", "blob", blob, nil)
@@ -124,6 +125,10 @@ func (c *checker) form(form string) {
 	}
 	if index, isIndex := c.world[form][c.spec.IndexKey].(object); isIndex && !ok {
 		c.shape(form, "", "index", index, nil)
+		return
+	}
+	if waits, isWaits := c.world[form][c.spec.WaitsKey].(object); isWaits && !ok {
+		c.shape(form, "", "waits", waits, nil)
 		return
 	}
 	if !ok {
@@ -169,6 +174,9 @@ func (c *checker) form(form string) {
 func (c *checker) issue(n *node) {
 	c.nodes[n.ref] = n
 	c.shape(n.ref, "", "issue", n.body, circumstances(n.body, n.inline))
+	if beside := c.world.beside(c.spec, n); beside != nil {
+		c.shape(n.ref, "beside.", "beside", beside, nil)
+	}
 	closing := asObject(n.body["close"])
 	proof := asObject(closing["proof"])
 	result, kind := text(closing["result"]), text(proof["kind"])
@@ -304,6 +312,10 @@ func (c *checker) value(at, path string, f Field, value any, now map[string]stri
 	case "aria":
 		if !ariaShape.MatchString(text) {
 			wrong("32 hex digits")
+		}
+	case "place":
+		if !placeShape.MatchString(text) {
+			wrong("@form, @form#id or the 32 hex digits of a figaro")
 		}
 	case "sha256":
 		if !shaShape.MatchString(text) {

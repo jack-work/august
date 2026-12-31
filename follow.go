@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -12,18 +13,63 @@ import (
 var errListing = errors.New("figaro does not list its forms")
 
 type Follower struct {
-	desk *Desk
-	seen map[string]int64
+	desk    *Desk
+	deliver bool
+	seen    map[string]int64
+	tried   map[string]time.Time
 }
 
-func (d *Desk) Follower() *Follower { return &Follower{desk: d} }
+func (d *Desk) Follower(deliver bool) *Follower {
+	return &Follower{desk: d, deliver: deliver, tried: map[string]time.Time{}}
+}
 
-func (f *Follower) Tick(ctx context.Context, settle func(context.Context) error) (mended []IndexReport, err error) {
-	d := f.desk
-	listed, err := d.forms().Named(ctx, namedAs)
+func (f *Follower) Tick(ctx context.Context, settle func(context.Context) error) ([]IndexReport, []Delivery, error) {
+	listed, err := f.desk.forms().Named(ctx, namedAs)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errListing, err)
+		return nil, nil, fmt.Errorf("%w: %w", errListing, err)
 	}
+	mended, failed := f.mendAll(ctx, listed, settle)
+	if !f.deliver {
+		return mended, nil, failed
+	}
+	told, err := f.deliverAll(ctx, listed)
+	return mended, told, errors.Join(failed, err)
+}
+
+func (f *Follower) deliverAll(ctx context.Context, listed []Listed) ([]Delivery, error) {
+	d := f.desk
+	var told []Delivery
+	var failed []error
+	for _, l := range listed {
+		if !strings.HasPrefix(l.Name, waitsNamed) {
+			continue
+		}
+		b, err := d.forms().Read(ctx, l.Form)
+		if err != nil {
+			failed = append(failed, fmt.Errorf("%s: %w", l.Name, err))
+			continue
+		}
+		closed := asObject(asObject(b.Keys[d.Spec.WaitsKey])["closed"])
+		maps.DeleteFunc(f.tried, func(id string, _ time.Time) bool { return closed[id] == nil })
+		for _, id := range sorted(closed) {
+			at, _ := clock(asObject(closed[id])["at"])
+			if now := d.Now(); now.Sub(at) < leftToOthers || now.Sub(f.tried[id]) < leftToOthers {
+				continue
+			}
+			f.tried[id] = d.Now()
+			one, err := d.Deliver(ctx, text(asObject(closed[id])["issue"]))
+			if err != nil {
+				failed = append(failed, fmt.Errorf("%s: %w", id, err))
+			} else if one.Told {
+				told = append(told, one)
+			}
+		}
+	}
+	return told, errors.Join(failed...)
+}
+
+func (f *Follower) mendAll(ctx context.Context, listed []Listed, settle func(context.Context) error) (mended []IndexReport, err error) {
+	d := f.desk
 	written, first := map[string]int64{}, f.seen == nil
 	for _, l := range listed {
 		if isIssue(l) {
@@ -47,10 +93,14 @@ func (f *Follower) Tick(ctx context.Context, settle func(context.Context) error)
 	}
 	var failed []error
 	for _, l := range listed {
-		if !strings.HasPrefix(l.Name, indexNamed) {
-			continue
+		var one IndexReport
+		var err error
+		switch {
+		case strings.HasPrefix(l.Name, indexNamed):
+			one, err = f.mend(ctx, l.Form, changed, first)
+		case strings.HasPrefix(l.Name, waitsNamed):
+			one, err = d.waits(ctx, l.Form, changed, first, true)
 		}
-		one, err := f.mend(ctx, l.Form, changed, first)
 		if err != nil {
 			failed = append(failed, fmt.Errorf("%s: %w", l.Name, err))
 		}
@@ -79,7 +129,7 @@ func (f *Follower) mend(ctx context.Context, index string, changed []string, who
 	return IndexReport{Form: index, Owner: role, Issues: len(asObject(asObject(b.Keys[d.Spec.IndexKey])["issues"])), Differs: differs}, err
 }
 
-func (d *Desk) Follow(ctx context.Context, every, settle time.Duration, say func([]IndexReport, error)) error {
+func (d *Desk) Follow(ctx context.Context, every, settle time.Duration, deliver bool, say func([]IndexReport, []Delivery, error)) error {
 	wait := func(long time.Duration) func(context.Context) error {
 		return func(ctx context.Context) error {
 			select {
@@ -90,17 +140,17 @@ func (d *Desk) Follow(ctx context.Context, every, settle time.Duration, say func
 			}
 		}
 	}
-	f, last := d.Follower(), ""
+	f, last := d.Follower(deliver), ""
 	for {
-		mended, err := f.Tick(ctx, wait(settle))
+		mended, sent, err := f.Tick(ctx, wait(settle))
 		switch {
 		case ctx.Err() != nil:
 			return nil
 		case errors.Is(err, errListing):
 			return err
 		}
-		if told := fmt.Sprint(err); len(mended) > 0 || err != nil && told != last {
-			say(mended, err)
+		if told := fmt.Sprint(err); len(mended)+len(sent) > 0 || err != nil && told != last {
+			say(mended, sent, err)
 			last = told
 		}
 		if wait(every)(ctx) != nil {

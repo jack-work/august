@@ -10,17 +10,18 @@ import (
 )
 
 type (
-	Order   = august.Order
-	Finding = august.Finding
-	Closing = august.Closing
-	Edit    = august.Edit
-	Filter  = august.Filter
-	View    = august.View
-	Listing = august.Listing
-	Report  = august.Report
-	Moved   = august.Moved
-	Break   = august.Break
-	Refused = august.Refused
+	Order    = august.Order
+	Finding  = august.Finding
+	Closing  = august.Closing
+	Edit     = august.Edit
+	Filter   = august.Filter
+	View     = august.View
+	Listing  = august.Listing
+	Report   = august.Report
+	Moved    = august.Moved
+	Delivery = august.Delivery
+	Break    = august.Break
+	Refused  = august.Refused
 )
 
 var (
@@ -85,6 +86,10 @@ func (c *Client) SendBack(ctx context.Context, ref, why string) (string, error) 
 
 func (c *Client) Move(ctx context.Context, ref, under string) (Moved, error) {
 	return c.desk.Move(ctx, ref, under)
+}
+
+func (c *Client) Deliver(ctx context.Context, ref string) (Delivery, error) {
+	return c.desk.Deliver(ctx, ref)
 }
 
 func (c *Client) Comment(ctx context.Context, ref, text string) (string, error) {

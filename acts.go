@@ -30,6 +30,7 @@ type Order struct {
 	NotBefore string   `json:"not_before"`
 	Beside    bool     `json:"beside"`
 	Own       bool     `json:"own"`
+	About     string   `json:"about"`
 }
 
 type Closing struct {
@@ -48,6 +49,7 @@ type Edit struct {
 	Remove  []string
 	Text    *string
 	Owner   string
+	About   *string
 	Comment string
 }
 
@@ -57,6 +59,10 @@ func (d *Desk) New(ctx context.Context, o Order) (string, error) {
 		refs = append(refs, o.Parent)
 	}
 	return d.change(ctx, refs, func(dr *draft) (string, error) {
+		o := o
+		if o.Owner == "" && o.Parent == "" && len(dr.actor.Held) == 0 && dr.actor.Figaro != "" {
+			o.Owner = Me
+		}
 		body, err := dr.born(o)
 		if err != nil {
 			return "", err
@@ -70,13 +76,14 @@ func (d *Desk) New(ctx context.Context, o Order) (string, error) {
 				return "", fmt.Errorf("%w: say which role owns it, --owner", ErrInput)
 			}
 			body["spec"] = dr.Spec.Version
-			return dr.mint(object{"name": namedAs + id, dr.Spec.FormKey: body}) + "#" + id, nil
+			at := dr.mint(object{"name": namedAs + id, dr.Spec.FormKey: body}) + "#" + id
+			return at, dr.beside(at, o.Owner, &o.About)
 		}
 		parent, at, err := dr.parent(o.Parent)
 		if err != nil {
 			return "", err
 		}
-		return dr.place(parent, at, body, o), nil
+		return dr.place(parent, at, body, o)
 	})
 }
 
@@ -137,7 +144,9 @@ func (d *Desk) Praxis(ctx context.Context, ref string, f Finding, items []Order)
 			if after := append(fields["after"].([]any), listed(first)...); len(after) > 0 {
 				bodies[i]["after"] = after
 			}
-			dr.place(parent, at, bodies[i], o)
+			if _, err := dr.place(parent, at, bodies[i], o); err != nil {
+				return "", err
+			}
 		}
 		evidence := object{"kind": f.Proof, "value": dr.text(f.Value)}
 		if f.Where != "" {
@@ -160,7 +169,7 @@ func (d *draft) parent(ref string) (object, string, error) {
 	return parent, at, nil
 }
 
-func (d *draft) place(parent object, at string, body object, o Order) string {
+func (d *draft) place(parent object, at string, body object, o Order) (string, error) {
 	id := text(body["id"])
 	if body["owner"] == nil {
 		body["owner"] = parent["owner"]
@@ -170,23 +179,18 @@ func (d *draft) place(parent object, at string, body object, o Order) string {
 	if !o.Own && d.fitsInline(children, body) {
 		children[id] = body
 		form, _, _ := strings.Cut(at, "#")
-		return form + "#" + id
+		return form + "#" + id, d.inherit(at, form+"#"+id, o)
 	}
 	body["spec"], body["parent"] = d.Spec.Version, at
 	own := d.mint(object{"name": namedAs + id, d.Spec.FormKey: body})
 	children[id] = object{"form": own}
-	return own + "#" + id
+	return own + "#" + id, d.inherit(at, own+"#"+id, o)
 }
 
 func (d *draft) born(o Order) (object, error) {
-	owner := Role{}
-	if o.Owner != "" {
-		var err error
-		if owner, err = roleNamed(d.posts, o.Owner); err != nil {
-			return nil, err
-		}
-	} else if o.Parent == "" {
-		owner = d.actor.Role
+	owner, err := d.ownerOf(o)
+	if err != nil {
+		return nil, err
 	}
 	asked := object{"by": d.actor.object(), "at": d.moment()}
 	body := object{
@@ -259,6 +263,7 @@ func (d *Desk) act(ctx context.Context, ref string, others []string, do func(*dr
 		if err != nil {
 			return "", err
 		}
+		dr.at = at
 		if err := do(dr, body); err != nil {
 			return "", err
 		}
@@ -431,11 +436,14 @@ func (d *Desk) Edit(ctx context.Context, ref string, e Edit) (string, error) {
 			fields["text"] = dr.text(*e.Text)
 		}
 		if e.Owner != "" {
-			owner, err := roleNamed(dr.posts, e.Owner)
+			owner, err := dr.ownerOf(Order{Owner: e.Owner})
 			if err != nil {
 				return err
 			}
 			fields["owner"] = owner.object()
+		}
+		if err := dr.beside(dr.at, e.Owner, e.About); err != nil {
+			return err
 		}
 		if err := dr.straighten(fields); err != nil {
 			return err
@@ -464,6 +472,10 @@ func (d *Desk) MoveOut(ctx context.Context, ref string) (string, error) {
 		moved["spec"], moved["parent"] = dr.Spec.Version, form+"#"+text(parent["id"])
 		own := dr.mint(object{"name": namedAs + id, dr.Spec.FormKey: moved})
 		within(parent, "children")[id] = object{"form": own}
+		if all := asObject(dr.world[form][dr.Spec.BesideKey]); all[id] != nil {
+			dr.world[own][dr.Spec.BesideKey] = object{id: all[id]}
+			delete(all, id)
+		}
 		return own + "#" + id, nil
 	})
 }

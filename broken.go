@@ -115,6 +115,7 @@ func (c *checker) unnamed() {
 type owned struct {
 	owner string
 	entry object
+	body  object
 }
 
 func (d *Desk) entries(ctx context.Context, form string, keys, old object, loose bool, now time.Time) map[string]owned {
@@ -135,7 +136,7 @@ func (d *Desk) entries(ctx context.Context, form string, keys, old object, loose
 	keep := func(id string, keys, body object, until int) {
 		if idShape.MatchString(id) {
 			closedAt := func() time.Time { return d.closedAt(history()[:min(until, len(history()))], id, now) }
-			out[id] = owned{text(asObject(body["owner"])["form"]), d.entry(form, id, keys, body, asObject(old[id]), closedAt)}
+			out[id] = owned{text(asObject(body["owner"])["form"]), d.entry(form, id, keys, body, asObject(old[id]), closedAt), body}
 		}
 	}
 	bodies := d.issuesOn(keys)
@@ -195,7 +196,7 @@ func (d *Desk) entries(ctx context.Context, form string, keys, old object, loose
 	}
 	for id, found := range broken {
 		if last := asObject(old[id]); last != nil {
-			out[id] = owned{"", maps.Clone(last)}
+			out[id] = owned{entry: maps.Clone(last)}
 			d.mark(out[id].entry, bodies[id], found)
 		}
 	}

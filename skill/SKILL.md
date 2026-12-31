@@ -59,7 +59,10 @@ august answer '@question#id' --words 'Keep it, we may need it.' --where 'Telegra
 
 - The title is the question itself, in words he understands without a log.
 - One thing asked of him is ONE question. Look at `august list --answerer <him>` first; let other issues wait for it with `--after`.
-- Whoever hears the answer writes it down at once, in his words. That closes the question and frees what waited.
+- A figaro without a role asks as itself: `--owner me` is the default then, and the answer comes to it.
+- `--about '@form'`, `'@form#id'` or a figaro's 32 digits: what the question is about, so that a page shows it there too.
+- Whoever hears the answer, in a comment or a chat too, writes it down at once, in his words: that is the owner's duty. It closes the question and frees what waited.
+- The owner is told once when a question ends. Nobody else has to tell him.
 
 ## Reviews
 

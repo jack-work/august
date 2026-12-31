@@ -188,6 +188,10 @@ func init() {
 					return c.told(ctx, ref, err)
 				}
 			}},
+		{name: "deliver", synopsis: "deliver <question>", least: 1, most: 1,
+			say:     "Tell the asker of a question how it ended, once: today's holder of the role, or the single figaro. If nobody is there it waits.",
+			example: "august deliver @form#id",
+			define:  defineDeliver},
 		{name: "validate", synopsis: "validate [<issue> ...]", most: -1,
 			say:     "Name every break of the spec, in the forms and in their history. Without an issue: all of them.",
 			example: "august validate @form",
@@ -236,7 +240,8 @@ func defineNew(c *call) func(context.Context) error {
 	text.define(c, "text", "what is asked, and when it is done")
 	c.flags.StringVar(&o.Title, "title", "", "one line")
 	c.flags.StringVar(&o.Type, "type", "work", "work, review or question")
-	owner := "the role that answers for it, by its name or the id of its form (default: the role you act for)"
+	c.flags.StringVar(&o.About, "about", "", "the form, the issue or the figaro it is about: @form, @form#id or a figaro's 32 digits")
+	owner := "the role that answers for it, by its name or the id of its form, or one single figaro: me or its 32 digits (default: the role you act for, else you)"
 	if c.verb.name == "child" {
 		owner = "the role that answers for it (default: the parent's)"
 		c.flags.BoolVar(&o.Beside, "beside", false, "the parent's work goes on while it is open")
@@ -342,7 +347,7 @@ func defineShow(c *call) func(context.Context) error {
 
 func defineList(c *call) func(context.Context) error {
 	var f august.Filter
-	c.flags.StringVar(&f.Owner, "owner", "", "only of this role")
+	c.flags.StringVar(&f.Owner, "owner", "", "only of this role, or of one figaro: me or its 32 digits")
 	c.flags.StringVar(&f.Standing, "state", "open", "new, claimed, review, closed, open or all")
 	c.flags.StringVar(&f.Answerer, "answerer", "", "only questions to this person")
 	c.flags.BoolVar(&f.Mine, "mine", false, "only what you hold")
@@ -399,7 +404,8 @@ func defineEdit(c *call) func(context.Context) error {
 	var after, options words
 	var text said
 	text.define(c, "text", "another text")
-	owner := c.flags.String("owner", "", "another role, by its name or the id of its form")
+	owner := c.flags.String("owner", "", "another role, by its name or the id of its form, or one single figaro: me or its 32 digits")
+	about := c.flags.String("about", "", "the form, the issue or the figaro it is about")
 	single := map[string]string{"title": "title", "priority": "priority", "subject": "subject", "answerer": "answerer", "not-before": "not_before"}
 	for flagName := range single {
 		c.flags.String(flagName, "", "another "+strings.ReplaceAll(flagName, "-", " "))
@@ -424,6 +430,8 @@ func defineEdit(c *call) func(context.Context) error {
 		var err error
 		c.flags.Visit(func(f *flag.Flag) {
 			switch f.Name {
+			case "about":
+				e.About = about
 			case "after":
 				list("after", after)
 			case "option":
@@ -449,7 +457,7 @@ func defineEdit(c *call) func(context.Context) error {
 		if err != nil {
 			return err
 		}
-		if len(e.Fields)+len(e.Remove) == 0 && e.Text == nil && e.Owner == "" {
+		if len(e.Fields)+len(e.Remove) == 0 && e.Text == nil && e.Owner == "" && e.About == nil {
 			return badUse("say what to change: august edit -h")
 		}
 		ref, err := c.desk.Edit(ctx, c.args[0], e)
@@ -492,12 +500,34 @@ const (
 	followSettle = time.Second
 )
 
-func (c *call) followed(mended []august.IndexReport, err error) {
+func (c *call) followed(mended []august.IndexReport, told []august.Delivery, err error) {
 	for _, one := range mended {
 		fmt.Fprintf(c.out, "%s: mended %s\n", one.Owner.Name, strings.Join(one.Differs, " "))
 	}
+	for _, one := range told {
+		fmt.Fprintf(c.out, "%s: told how %s ended\n", one.Name, one.Issue)
+	}
 	if err != nil {
 		fmt.Fprintln(c.err, "august index:", err)
+	}
+}
+
+func defineDeliver(c *call) func(context.Context) error {
+	return func(ctx context.Context) error {
+		one, err := c.desk.Deliver(ctx, c.args[0])
+		if err != nil {
+			return err
+		}
+		if c.json {
+			c.print(one)
+			return nil
+		}
+		if !one.Told {
+			fmt.Fprintf(c.out, "%s  %s was not told: %s\n", one.Issue, one.Name, one.Why)
+			return nil
+		}
+		fmt.Fprintf(c.out, "%s  %s knows\n", one.Issue, one.Name)
+		return nil
 	}
 }
 
@@ -506,12 +536,29 @@ func defineIndex(c *call) func(context.Context) error {
 	repair := c.flags.Bool("repair", false, "write what the issues say")
 	first := c.flags.Bool("make", false, "make the index form and point the role form to it: only when its queue moves")
 	c.flags.BoolVar(&c.endless, "follow", false, "stay, and mend every index seconds after an issue was written by whatever hand")
+	person := c.flags.String("waits", "", "with --make: a list of what waits for this person")
+	behind := c.flags.String("behind", "", "with --waits: the role that stands behind a question of a single figaro")
+	deliver := c.flags.Bool("deliver", false, "with --follow: tell the asker of a question how it ended, when nobody has")
 	return func(ctx context.Context) error {
+		if *person != "" || *behind != "" {
+			if !*first || *person == "" || *behind == "" || *owner != "" || c.endless {
+				return badUse("a list of what waits for a person: --make --waits P --behind R")
+			}
+			one, err := c.desk.MakeWaits(ctx, *person, *behind)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(c.out, "%s  %s  %d issues\n", one.Form, one.Owner.Name, one.Issues)
+			return nil
+		}
+		if *deliver && !c.endless {
+			return badUse("--deliver goes with --follow")
+		}
 		if c.endless {
 			if *repair || *first || *owner != "" {
 				return badUse("--follow stands alone: it follows every index")
 			}
-			return c.desk.Follow(ctx, followEvery, followSettle, c.followed)
+			return c.desk.Follow(ctx, followEvery, followSettle, *deliver, c.followed)
 		}
 		if *repair && *first || *first && *owner == "" {
 			return badUse("--make wants --owner and no --repair")

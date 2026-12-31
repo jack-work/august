@@ -51,6 +51,8 @@ type Forms interface {
 	Caller(ctx context.Context) (Caller, error)
 	Posts(ctx context.Context) ([]Post, error)
 	History(ctx context.Context, form string) ([]Writing, error)
+	Figaro(ctx context.Context, id string) (name string, there bool, err error)
+	Tell(ctx context.Context, id, said string) error
 }
 
 type Refused struct {
@@ -102,6 +104,9 @@ type draft struct {
 	minted []string
 	firsts World
 	order  []string
+	at     string
+	behind Role
+	ctx    context.Context
 }
 
 func (d *draft) id() string {
@@ -130,6 +135,10 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 	if err != nil {
 		return "", err
 	}
+	behind, err := d.behind(ctx)
+	if err != nil {
+		return "", err
+	}
 	var ids []string
 	born := map[string]string{}
 	bodies := map[string]object{}
@@ -141,7 +150,7 @@ func (d *Desk) change(ctx context.Context, refs []string, edit func(*draft) (str
 			return "", err
 		}
 		before := worldOf(boards)
-		ref, after, dr, err := d.allowed(before, acting, posts, now, &ids, edit)
+		ref, after, dr, err := d.allowed(ctx, before, acting, posts, behind, now, &ids, edit)
 		if err != nil {
 			return "", d.standing(before, refs, err)
 		}
@@ -250,16 +259,18 @@ func leftBehind(err error, born map[string]string, spare []string) error {
 	return fmt.Errorf("%w\nnew forms that nothing may point to: %s (august repair links an issue to its parent)", err, strings.Join(forms, " "))
 }
 
-func (d *Desk) allowed(before World, acting Caller, posts []Post, now time.Time, ids *[]string, edit func(*draft) (string, error)) (string, World, *draft, error) {
+func (d *Desk) allowed(ctx context.Context, before World, acting Caller, posts []Post, behind Role, now time.Time, ids *[]string, edit func(*draft) (string, error)) (string, World, *draft, error) {
 	var refusal *Refused
 	roles := rolesOf(posts)
 	old := d.Spec.Check(before, roles).Breaks
 	held := rolesHeld(acting, posts)
 	for _, role := range d.seats(before, acting) {
 		actor := Actor{Role: role, Figaro: acting.Figaro, Person: acting.Person, Held: held}
-		dr := &draft{Desk: d, world: copied(before), actor: actor, posts: posts, now: now, ids: ids}
+		dr := &draft{Desk: d, ctx: ctx, world: copied(before), actor: actor, posts: posts, behind: behind, now: now, ids: ids}
 		ref, err := edit(dr)
-		if err != nil {
+		if err != nil && refusal != nil {
+			return "", nil, nil, refusal
+		} else if err != nil {
 			return "", nil, nil, err
 		}
 		after := copied(dr.world)

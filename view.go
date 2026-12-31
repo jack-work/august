@@ -22,6 +22,7 @@ type View struct {
 	Texts     map[string]string `json:"texts,omitempty"`
 	Children  []View            `json:"children,omitempty"`
 	Broken    []Break           `json:"broken,omitempty"`
+	Beside    map[string]any    `json:"beside,omitempty"`
 }
 
 type Filter struct {
@@ -76,7 +77,10 @@ func (d *Desk) List(ctx context.Context, f Filter) (Listing, error) {
 	if err != nil {
 		return out, err
 	}
-	if f.Owner != "" && !formShape.MatchString(f.Owner) {
+	if f.Owner == Me {
+		f.Owner = caller.Figaro
+	}
+	if f.Owner != "" && !formShape.MatchString(f.Owner) && !ariaShape.MatchString(f.Owner) {
 		role, err := roleNamed(posts, f.Owner)
 		if err != nil {
 			return out, err
@@ -127,7 +131,8 @@ func (f Filter) passes(v View, listedFor string, caller Caller, now time.Time) b
 	if f.Owner != "" && doubtful("owner") {
 		owner = cmp.Or(listedFor, f.Owner)
 	}
-	return (f.Owner == "" || owner == f.Owner) &&
+	single := text(asObject(v.Beside["owner"])["figaro"])
+	return (f.Owner == "" || owner == f.Owner || single == f.Owner) &&
 		(f.Answerer == "" || body["answerer"] == f.Answerer || doubtful("answerer")) &&
 		(!f.Mine || isMine(holder(body, now), caller) || doubtful("claim")) &&
 		(f.Standing == "all" || v.Standing == unreadable || f.Standing == v.Standing || f.Standing == "open" && v.Standing != "closed")
@@ -315,7 +320,7 @@ func (d *Desk) known(ctx context.Context) (forms []string, listedFor map[string]
 func isIssue(l Listed) bool { return idShape.MatchString(strings.TrimPrefix(l.Name, namedAs)) }
 
 func (c *checker) view(n *node, now time.Time) View {
-	v := View{Ref: n.ref, Standing: standing(n.body, now), Issue: n.body, Urgency: c.urgency(n, now, 0), Broken: c.breaksAt(n.ref)}
+	v := View{Ref: n.ref, Standing: standing(n.body, now), Issue: n.body, Urgency: c.urgency(n, now, 0), Broken: c.breaksAt(n.ref), Beside: c.world.beside(c.spec, n)}
 	if !slices.Contains(c.spec.names("states"), v.Standing) {
 		v.Standing = unreadable
 	}

@@ -121,7 +121,7 @@ func TestSpecNamesOnlyWhatItDefines(t *testing.T) {
 				in(at, f.Change.In, s.names("states"))
 				in(at, f.Change.By, s.names("parties"))
 			}
-			if f.Change != nil && s.written(f.Name) {
+			if f.Change != nil && shape == "issue" && s.written(f.Name) {
 				t.Errorf("%s has two rules for its change", at)
 			}
 			if (f.Kind == "object" || f.Kind == "map" && f.Of != "child") && s.Shapes[f.Of] == nil || f.Kind == "enum" && len(s.names(f.Of)) == 0 {

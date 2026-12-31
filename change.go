@@ -69,6 +69,7 @@ func (c *checker) changed(old, firsts World, form string, actor Actor, now time.
 	case was != nil && is == nil:
 		c.add("erased", form, "the issue is gone")
 	case is != nil:
+		c.besides(old, form, actor, now)
 		st := &step{checker: c, old: old, firsts: firsts, actor: actor.object(), held: actor.Held, now: now, before: was, after: is, ref: form + "#" + text(is["id"])}
 		if parent := c.find(text(is["parent"])); parent != nil {
 			st.parentHolder = holder(parent.body, now)
@@ -469,7 +470,8 @@ func (st *step) is(party string) bool {
 		standsIn := role == nil && by["person"] == nil || st.gone(role)
 		return answersFor(by, st.actor) || standsIn && st.is("owner")
 	case "owner":
-		return sameRole(asObject(st.actor["role"]), asObject(st.before["owner"]))
+		single := asObject(st.old.beside(st.spec, st.node())["owner"])
+		return sameRole(asObject(st.actor["role"]), asObject(st.before["owner"])) || single != nil && text(single["figaro"]) == text(st.actor["figaro"])
 	case "holder":
 		return answersFor(holder(st.before, st.now), st.actor)
 	case "parent_holder":

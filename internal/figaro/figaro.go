@@ -142,6 +142,33 @@ func (f *Forms) Posts(ctx context.Context) ([]august.Post, error) {
 	return out, nil
 }
 
+func (f *Forms) Figaro(ctx context.Context, id string) (string, bool, error) {
+	a, err := f.dial()
+	if err != nil {
+		return "", false, err
+	}
+	r, err := a.ListGlobal(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	for _, row := range r.Figaros {
+		if row.ID == id && row.ReapedAt == 0 {
+			return cmp.Or(row.Mantra, row.Handle), true, nil
+		}
+	}
+	return "", false, nil
+}
+
+func (f *Forms) Tell(ctx context.Context, id, said string) error {
+	a, err := sdk.DialAria(sdk.Addr{Endpoint: transport.UnixEndpoint(f.Socket), ID: id}, nil)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	_, _, err = a.Qua(ctx, said, nil)
+	return err
+}
+
 func (f *Forms) History(ctx context.Context, ref string) ([]august.Writing, error) {
 	a, err := f.dial()
 	if err != nil {

@@ -68,7 +68,7 @@ func (s *Spec) keyed(keys object, cast func(string, object) object) object {
 		return nil
 	}
 	out := maps.Clone(keys)
-	for key, shape := range map[string]string{s.FormKey: "issue", s.BlobKey: "blob", s.IndexKey: "index"} {
+	for key, shape := range map[string]string{s.FormKey: "issue", s.BlobKey: "blob", s.IndexKey: "index", s.WaitsKey: "waits"} {
 		if body := asObject(keys[key]); body != nil {
 			out[key] = cast(shape, body)
 		}

@@ -269,6 +269,11 @@ func (d *Desk) Index(ctx context.Context, owner string, do IndexWork) ([]IndexRe
 		roles = []Role{role}
 	}
 	var out []IndexReport
+	if owner == "" && do != Make {
+		if out, err = d.allWaits(ctx, do == Rebuild); err != nil {
+			return nil, err
+		}
+	}
 	for _, role := range roles {
 		index, err := d.pointer(ctx, role.Form)
 		if err != nil {
@@ -367,6 +372,20 @@ func (d *Desk) fleet(ctx context.Context, posts []Post, boards map[string]Board)
 			return nil, nil, err
 		}
 		breaks = append(breaks, d.Spec.Check(World{index: b.Keys}, nil).Breaks...)
+	}
+	lists, err := d.allWaits(ctx, false)
+	if err != nil {
+		notes = append(notes, Break{Rule: "index_behind", At: waitsNamed, Say: err.Error()})
+	}
+	for _, l := range lists {
+		if len(l.Differs) > 0 {
+			notes = append(notes, Break{Rule: "index_behind", At: l.Form, Say: fmt.Sprintf("%s: %s", l.Owner.Name, strings.Join(l.Differs, " "))})
+		}
+		b, err := d.forms().Read(ctx, l.Form)
+		if err != nil {
+			return nil, nil, err
+		}
+		breaks = append(breaks, d.Spec.Check(World{l.Form: b.Keys}, nil).Breaks...)
 	}
 	indexes, err := d.forms().Named(ctx, indexNamed)
 	if err != nil {

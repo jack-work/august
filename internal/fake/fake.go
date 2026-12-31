@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -22,6 +23,9 @@ type Forms struct {
 	Patch     func(before, after map[string]any) (form.Patch, error)
 	Meanwhile func(*Forms) error
 	Backwards bool
+	Figaros   map[string]string
+	Said      []string
+	Deaf      bool
 
 	held  map[string][]august.Writing
 	state map[string]form.Snapshot
@@ -156,4 +160,17 @@ func (f *Forms) Kill(id string) {
 	delete(f.held, id)
 	delete(f.state, id)
 	f.order = slices.DeleteFunc(f.order, func(one string) bool { return one == id })
+}
+
+func (f *Forms) Figaro(_ context.Context, id string) (string, bool, error) {
+	name, there := f.Figaros[id]
+	return name, there, nil
+}
+
+func (f *Forms) Tell(_ context.Context, id, said string) error {
+	if f.Deaf {
+		return errors.New("it does not take a message")
+	}
+	f.Said = append(f.Said, id+" "+said)
+	return nil
 }

@@ -16,6 +16,8 @@ type Spec struct {
 	FormKey    string             `json:"form_key"`
 	BlobKey    string             `json:"blob_key"`
 	IndexKey   string             `json:"index_key"`
+	BesideKey  string             `json:"beside_key"`
+	WaitsKey   string             `json:"waits_key"`
 	PointerKey string             `json:"pointer_key"`
 	Limits     Limits             `json:"limits"`
 	Types      []Type             `json:"types"`

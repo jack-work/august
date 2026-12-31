@@ -93,6 +93,15 @@ func page(v august.View) string {
 			fmt.Fprintf(&b, "%s: %v\n", key, i[key])
 		}
 	}
+	if about := v.Beside["about"]; about != nil {
+		fmt.Fprintf(&b, "about: %v\n", about)
+	}
+	if v.Beside["owner"] != nil {
+		fmt.Fprintf(&b, "the role %s stands behind it\n", roleName(i["owner"]))
+	}
+	if told := v.Beside["delivered"]; told != nil {
+		fmt.Fprintf(&b, "%v was told at %v\n", get(told, "to"), get(told, "at"))
+	}
 	if i["offered"] != nil {
 		fmt.Fprintf(&b, "in review, to be read is %s\n", shown(i["offered"]))
 	} else if until := get(i["claim"], "until"); until != nil {

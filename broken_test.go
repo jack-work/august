@@ -267,9 +267,9 @@ func TestTheSameDamageEverywhereCrashesNothing(t *testing.T) {
 
 func TestAFormThatIsGoneLeavesTheIndexAlone(t *testing.T) {
 	d, forms, root, well := mill(t)
-	follower := d.Follower()
+	follower := d.Follower(false)
 	tick := func() int {
-		mended, err := follower.Tick(ctx, func(context.Context) error { return nil })
+		mended, _, err := follower.Tick(ctx, func(context.Context) error { return nil })
 		if err != nil {
 			t.Fatal(err)
 		}

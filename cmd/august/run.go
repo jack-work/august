@@ -321,7 +321,7 @@ func strict(raw []byte, into any) error {
 
 func line(v august.View) string {
 	word := func(key string) string { s, _ := v.Issue[key].(string); return s }
-	out := []string{v.Ref, v.Standing, v.Urgency, word("type"), strconv.Quote(word("title")), "owner " + roleName(v.Issue["owner"])}
+	out := []string{v.Ref, v.Standing, v.Urgency, word("type"), strconv.Quote(word("title")), "owner " + ownerName(v)}
 	if by := name(v.Issue["claim"]); by != "" && !v.RanOut {
 		out = append(out, "held by "+by)
 	}
@@ -362,6 +362,13 @@ func name(within any) string {
 		}
 	}
 	return ""
+}
+
+func ownerName(v august.View) string {
+	if single, _ := v.Beside["owner"].(map[string]any); single != nil {
+		return fmt.Sprintf("%v (figaro %.8v)", single["name"], single["figaro"])
+	}
+	return roleName(v.Issue["owner"])
 }
 
 func roleName(role any) string {
