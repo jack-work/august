@@ -107,13 +107,18 @@ func (d *Desk) index(ctx context.Context, index, owner string, forms []string, w
 		}
 		boards := map[string]Board{}
 		for look := slices.Clone(forms); len(look) > 0; look = look[1:] {
-			form := look[0]
+			form, err := d.Full(ctx, look[0])
+			if err != nil {
+				return nil, err
+			}
 			if _, seen := boards[form]; seen {
 				continue
 			}
 			b, err := d.fetch(ctx, form, boards)
 			if errors.Is(err, ErrNoForm) {
-				maps.DeleteFunc(next, func(_ string, entry any) bool { return asObject(entry)["form"] == form })
+				maps.DeleteFunc(next, func(_ string, entry any) bool {
+					return asObject(entry)["form"] == form || asObject(entry)["form"] == look[0]
+				})
 				continue
 			} else if err != nil {
 				return nil, err

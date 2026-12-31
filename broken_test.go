@@ -311,3 +311,44 @@ func TestAFormThatIsGoneLeavesTheIndexAlone(t *testing.T) {
 		t.Errorf("made and gone between two looks, it stays: %v", entry)
 	}
 }
+
+func TestAShortNameInTheIndexIsMadeWhole(t *testing.T) {
+	d, forms, root, _ := mill(t)
+	const full = "@12345678000000000000000000000abc"
+	form, _, _ := strings.Cut(root, "#")
+	b, err := forms.Read(ctx, form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := put(put(put(b.Keys, []string{"name"}, "august 0000000000dd"), []string{"august", "id"}, "0000000000dd"), []string{"august", "children"}, nil)
+	if err := forms.Put(full, keys); err != nil {
+		t.Fatal(err)
+	}
+	follower := d.Follower(false)
+	tick := func() {
+		if _, _, err := follower.Tick(ctx, func(context.Context) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick()
+	for _, index := range forms.Indexes() {
+		b, _ := forms.Read(ctx, index)
+		if entry := entries(t, forms, d)["0000000000dd"]; entry != nil && b.Keys["august_index"].(map[string]any)["issues"].(map[string]any)["0000000000dd"] != nil {
+			if err := forms.Put(index, put(b.Keys, []string{"august_index", "issues", "0000000000dd", "form"}, full[:9])); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	l, err := d.List(ctx, august.Filter{Standing: "all"})
+	if err != nil || slices.ContainsFunc(l.Issues, func(v august.View) bool { return len(v.Broken) > 0 }) {
+		t.Errorf("listed twice: %v", err)
+	}
+	must(t)(d.Comment(ctx, root, "Something else."))
+	tick()
+	if entry := entries(t, forms, d)["0000000000dd"]; entry["form"] != full {
+		t.Errorf("the entry is %v", entry)
+	}
+	if _, err := d.Comment(ctx, full[:9], "Said."); !errors.Is(err, august.ErrInput) || !strings.Contains(err.Error(), full) {
+		t.Errorf("a short name: %v", err)
+	}
+}

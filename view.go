@@ -300,7 +300,10 @@ func (d *Desk) known(ctx context.Context) (forms []string, listedFor map[string]
 		}
 		index := asObject(b.Keys[d.Spec.IndexKey])
 		for _, entry := range asObject(index["issues"]) {
-			form := text(asObject(entry)["form"])
+			form, err := d.Full(ctx, text(asObject(entry)["form"]))
+			if err != nil {
+				return nil, nil, err
+			}
 			listedFor[form] = text(asObject(index["owner"])["form"])
 			if named[form] || !formShape.MatchString(form) {
 				continue

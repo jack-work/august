@@ -169,3 +169,27 @@ func (d *Desk) behind(ctx context.Context) (Role, error) {
 	role := asObject(asObject(b.Keys[d.Spec.WaitsKey])["behind"])
 	return Role{text(role["form"]), text(role["name"])}, err
 }
+
+const shortForm = len("@00000000")
+
+func (d *Desk) Full(ctx context.Context, ref string) (string, error) {
+	form, id, named := strings.Cut(ref, "#")
+	if len(form) != shortForm || !formShape.MatchString(form) {
+		return ref, nil
+	}
+	full, err := d.Forms.Full(ctx, form)
+	if err != nil || !named {
+		return full, err
+	}
+	return full + "#" + id, nil
+}
+
+func OnlyOne(form string, fits []string) (string, error) {
+	switch len(fits) {
+	case 0:
+		return form, nil
+	case 1:
+		return fits[0], nil
+	}
+	return "", fmt.Errorf("%w: %s begins the names of %d forms, name yours whole", ErrInput, form, len(fits))
+}

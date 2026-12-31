@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -17,6 +18,8 @@ import (
 )
 
 const olderBinary = "AUGUST_OLDER"
+
+func command(a *app, args ...string) int { return run(context.Background(), a, args) }
 
 // Every figaro may still have the August before these fields. It must go on
 // with an issue that carries them, call nothing broken and drop nothing.
@@ -105,6 +108,25 @@ func TestAnOlderAugustGoesOnOnAFigaro(t *testing.T) {
 	}
 	run("lead", "validate")
 	run("lead", "index")
+
+	_, id, _ := strings.Cut(root, "#")
+	short := root[:9] + "#" + id
+	lead, _ := h.enter(t, "lead")
+	c := exec.Command(older, "comment", short, "--text", "Called by a short name.")
+	c.Env = append(os.Environ(), "AUGUST_FIGARO="+h.socket, "FIGARO_ARIA="+lead)
+	said, _ := c.CombinedOutput()
+	mend := as("lead").Follower(false)
+	_, _, err = mend.Tick(ctx, func(context.Context) error { return nil })
+	check("tick", err)
+	var out bytes.Buffer
+	player, forms := h.enter(t, "lead")
+	if code := command(&app{forms: forms, figaro: player, now: time.Now, newID: august.RandomID, in: strings.NewReader(""), out: &out, err: &out}, "comment", short, "--text", "Once more."); code != 0 || !strings.Contains(out.String(), root) {
+		t.Errorf("a short name: exit %d, %s", code, &out)
+	}
+	l, err := as("lead").List(ctx, august.Filter{Standing: "all"})
+	if err != nil || len(l.Issues) != 2 {
+		t.Errorf("%d issues are listed, %v; the older one said %s", len(l.Issues), err, said)
+	}
 	r, err := as("lead").Validate(ctx, nil)
 	if err != nil || len(r.Breaks)+len(r.Notes)+len(r.Unread) > 0 {
 		t.Errorf("%+v %v", r, err)

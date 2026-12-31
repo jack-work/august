@@ -48,6 +48,7 @@ type Forms interface {
 	Write(ctx context.Context, form string, from Board, to map[string]any) error
 	Mint(ctx context.Context, keys map[string]any) (string, error)
 	Named(ctx context.Context, prefix string) ([]Listed, error)
+	Full(ctx context.Context, form string) (string, error)
 	Caller(ctx context.Context) (Caller, error)
 	Posts(ctx context.Context) ([]Post, error)
 	History(ctx context.Context, form string) ([]Writing, error)
@@ -395,6 +396,11 @@ func (d *Desk) load(ctx context.Context, refs []string, texts bool) (map[string]
 		form, _, err := ParseRef(ref)
 		if err != nil {
 			return nil, err
+		}
+		if full, err := d.Full(ctx, form); err != nil {
+			return nil, err
+		} else if full != form {
+			return nil, fmt.Errorf("%w: %s is short for %s, name it whole", ErrInput, form, full)
 		}
 		if _, err := d.fetch(ctx, form, boards); err != nil {
 			return nil, err

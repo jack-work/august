@@ -66,7 +66,10 @@ func (f *Forms) Named(_ context.Context, prefix string) ([]august.Listed, error)
 	return out, nil
 }
 
-func (f *Forms) Read(_ context.Context, id string) (august.Board, error) {
+func (f *Forms) Read(ctx context.Context, id string) (august.Board, error) {
+	if full, err := f.Full(ctx, id); err == nil {
+		id = full
+	}
 	if f.held[id] == nil {
 		return august.Board{}, fmt.Errorf("%s: %w", id, august.ErrNoForm)
 	}
@@ -175,4 +178,17 @@ func (f *Forms) Tell(_ context.Context, id, said string) error {
 	}
 	f.Said = append(f.Said, id+" "+said)
 	return nil
+}
+
+func (f *Forms) Full(_ context.Context, form string) (string, error) {
+	var fits []string
+	for _, id := range f.order {
+		if id == form {
+			return form, nil
+		}
+		if strings.HasPrefix(id, form) {
+			fits = append(fits, id)
+		}
+	}
+	return august.OnlyOne(form, fits)
 }

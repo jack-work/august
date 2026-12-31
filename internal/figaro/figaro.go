@@ -25,6 +25,7 @@ type Forms struct {
 	Person string
 
 	angelus *sdk.Angelus
+	whole   map[string]bool
 }
 
 func Socket() string {
@@ -114,6 +115,34 @@ func (f *Forms) Named(ctx context.Context, prefix string) ([]august.Listed, erro
 	}
 	slices.SortFunc(out, func(a, b august.Listed) int { return strings.Compare(a.Form, b.Form) })
 	return out, nil
+}
+
+func (f *Forms) Full(ctx context.Context, form string) (string, error) {
+	if f.whole[form] {
+		return form, nil
+	}
+	a, err := f.dial()
+	if err != nil {
+		return "", err
+	}
+	r, err := a.ListGlobal(ctx)
+	if err != nil {
+		return "", err
+	}
+	var fits []string
+	for _, row := range r.Figaros {
+		if row.ID == form {
+			if f.whole == nil {
+				f.whole = map[string]bool{}
+			}
+			f.whole[form] = true
+			return form, nil
+		}
+		if strings.HasPrefix(row.ID, form) {
+			fits = append(fits, row.ID)
+		}
+	}
+	return august.OnlyOne(form, fits)
 }
 
 func (f *Forms) Caller(ctx context.Context) (august.Caller, error) {

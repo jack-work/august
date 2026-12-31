@@ -98,6 +98,9 @@ func run(ctx context.Context, a *app, args []string) int {
 	if err := c.open(); err != nil {
 		return c.fail(err)
 	}
+	if err := c.nameWhole(ctx); err != nil {
+		return c.fail(err)
+	}
 	if !c.endless {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, longest)
@@ -247,6 +250,33 @@ func (c *call) told(ctx context.Context, ref string, err error) error {
 		fmt.Fprintln(c.out, line(v))
 	}
 	return c.whole(v)
+}
+
+var shortRef = regexp.MustCompile(`^@[0-9a-f]{8}(#[0-9a-f]{12})?$`)
+
+func (c *call) nameWhole(ctx context.Context) error {
+	var failed error
+	whole := func(said string) string {
+		if !shortRef.MatchString(said) || failed != nil {
+			return said
+		}
+		full, err := c.desk.Full(ctx, said)
+		failed = err
+		return full
+	}
+	for i := range c.args {
+		c.args[i] = whole(c.args[i])
+	}
+	c.flags.Visit(func(f *flag.Flag) {
+		if many, ok := f.Value.(*words); ok {
+			for i := range *many {
+				(*many)[i] = whole((*many)[i])
+			}
+		} else if said := f.Value.String(); shortRef.MatchString(said) {
+			failed = errors.Join(failed, f.Value.Set(whole(said)))
+		}
+	})
+	return failed
 }
 
 type broken int
